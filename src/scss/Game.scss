@@ -791,8 +791,7 @@ html.hide-stack-heights .tower-height-number{ display: none; }
 #nexo-board{ --board-edge-padding: #{$board-edge-padding}; }
 .mobile_version #nexo-board{ --board-edge-padding: #{$board-edge-mobile-padding}; }
 .board-layer{ position: absolute; left: 0px; top: calc(var(--cell-size) * #{$board-top-band-ratio}); width: 0px; height: 0px; }
-.spots-layer, .saved-spots-layer, .towers-layer, .draft-controls-layer, .board-message-layer{ position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; }
-.saved-spots-layer{ pointer-events: none; } //[BGA] the saved board's rings (the scoreboard's highlight): only seen, never clicked
+.spots-layer, .towers-layer, .draft-controls-layer, .board-message-layer{ position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; }
 
 //one spot's box, from its board coordinates
 @mixin board-place(){ position: absolute; left: calc(var(--x) * var(--cell-size)); top: calc(var(--y) * var(--cell-size)); width: var(--cell-size); height: var(--cell-size); }
@@ -1112,13 +1111,15 @@ body .confirm-popover{ position: fixed; left: 0px; top: 0px; z-index: $confirm-p
     filter: opacity($score-highlight-dim-opacity) saturate($score-highlight-dim-saturation); }
 .towers-layer .board-tower:not(.pending-tower){ transition: filter $score-highlight-transition ease; }
 @media (prefers-reduced-motion: reduce){ .towers-layer .board-tower:not(.pending-tower){ transition: none; } }
+//[BGA] and every placement ring hides (the empty spots' and the replaceable towers' rings, the gold ring), for every viewer, drafting
+//or not: only the towers show. Hidden, never removed (visibility, so nothing moves): the class gone, they show exactly as they were
+#nexo-board.nexo-score-highlight:not(.showing-largest-groups) .spots-layer{ visibility: hidden; }
 //[BGA] the saved board view (BoardHandler.showScoringTowers, a class on <html> so it reaches the status bar and the scoreboard):
 //while the scoreboard's highlight shows over a draft, everything the draft shows is hidden, never removed (visibility, so
-//nothing moves), a replaced tower shows at its full strength again, the saved board's rings show instead of the draft's, the
-//status bar's icons show full and the scoreboard's "would be" scores hide. The class gone, the draft shows exactly as it was
-html:not(.nexo-saved-board-view) #nexo-board .saved-spots-layer{ display: none; }
+//nothing moves), a replaced tower shows at its full strength again, the status bar's icons show full and the scoreboard's
+//"would be" scores hide. The class gone, the draft shows exactly as it was
 html.nexo-saved-board-view{
-    #nexo-board .spots-layer, #nexo-board .draft-controls-layer, #nexo-board .board-message-layer, #nexo-board .towers-layer .pending-tower{ visibility: hidden; }
+    #nexo-board .draft-controls-layer, #nexo-board .board-message-layer, #nexo-board .towers-layer .pending-tower{ visibility: hidden; }
     #nexo-board .towers-layer .board-tower.being-replaced{ opacity: 1; }
     .nexo-tower.status-disc.used-status-disc{ opacity: 1; }
     #nexo-top-bar .top-bar-score-preview{ visibility: hidden; }

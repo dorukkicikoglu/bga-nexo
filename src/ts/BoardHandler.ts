@@ -52,7 +52,6 @@ export class BoardHandler {
     private boardElement: HTMLDivElement;
     private layerElement: HTMLDivElement;
     private spotsLayer: HTMLDivElement;
-    private savedSpotsLayer: HTMLDivElement; //[BGA] the saved board's target rings, only while the scoreboard's highlight hides a draft (showScoringTowers)
     private towersLayer: HTMLDivElement;
     private controlsLayer: HTMLDivElement;
     private messageLayer: HTMLDivElement;
@@ -111,7 +110,6 @@ export class BoardHandler {
         this.boardElement.innerHTML = `
             <div class="board-layer">
                 <div class="spots-layer"></div>
-                <div class="saved-spots-layer"></div>
                 <div class="towers-layer"></div>
                 <div class="draft-controls-layer"></div>
                 <div class="board-message-layer"></div>
@@ -119,7 +117,6 @@ export class BoardHandler {
         `;
         this.layerElement = this.boardElement.querySelector('.board-layer');
         this.spotsLayer = this.boardElement.querySelector('.spots-layer');
-        this.savedSpotsLayer = this.boardElement.querySelector('.saved-spots-layer');
         this.towersLayer = this.boardElement.querySelector('.towers-layer');
         this.controlsLayer = this.boardElement.querySelector('.draft-controls-layer');
         this.messageLayer = this.boardElement.querySelector('.board-message-layer');
@@ -553,48 +550,42 @@ export class BoardHandler {
     //clickable to them): the legal spots (an ellipse ring where the tower's bottom disc would go, in their own disc color),
     //the replaceable enemy towers and the gold ring under the drafted tower clicked last. Empty spots and the grid's outline are never drawn
     private renderSpots(): void {
+        this.spotsLayer.innerHTML = '';
+        //every ring's dashes march on one clock (Game.scss: spot-ring-march): rebuilt spots carry on instead of starting over
+        this.spotsLayer.style.setProperty('--spot-ring-march-delay', `-${Math.round(performance.now())}ms`);
         this.boxLegalSpots = this.getBoxLegalSpots();
-        BoardHandler.renderSpotRings(this.spotsLayer, (this.draft && !this.game.isReplay()) ? this.draft : null);
+
+        if(this.draft && !this.game.isReplay()){
+            const legalKeys = new Set(this.draft.legalNewSpots.map(spot => BoardRules.key(spot.x, spot.y)));
+            const replaceableKeys = new Set(this.draft.replaceableTowers.map(tower => BoardRules.key(tower.x, tower.y)));
+            const selectedSpot = this.draft.selectedSpot;
+            const selectedKey = selectedSpot ? BoardRules.key(selectedSpot.x, selectedSpot.y) : null;
+
+            const shownSpots = new Map<string, NexoSpot>();
+            for(const spot of [...this.draft.legalNewSpots, ...this.draft.replaceableTowers, ...(selectedSpot ? [selectedSpot] : [])])
+                shownSpots.set(BoardRules.key(spot.x, spot.y), { x: spot.x, y: spot.y });
+
+            shownSpots.forEach((shownSpot, key) => {
+                const spot = document.createElement('div');
+                spot.className = 'board-spot';
+                BoardHandler.placeOnBoard(spot, shownSpot);
+
+                if(legalKeys.has(key))
+                    spot.classList.add('legal-spot', 'clickable-spot');
+                if(replaceableKeys.has(key))
+                    spot.classList.add('replaceable-spot', 'clickable-spot');
+                if(key === selectedKey)
+                    spot.classList.add('selected-spot');
+                if(legalKeys.has(key) || replaceableKeys.has(key))
+                    spot.innerHTML = BoardHandler.SPOT_RING_SVG; //the dashed outline (the fill is the spot's ::before)
+
+                this.spotsLayer.appendChild(spot);
+            });
+        }
 
         if(this.draft)
             this.boardElement.setAttribute('data-legal-spot-color', this.draft.discColor); //the drafting player's own disc color
         else this.boardElement.removeAttribute('data-legal-spot-color');
-    }
-
-    //a layer's rings, rebuilt: the legal spots, the replaceable towers and the gold ring under selectedSpot (none with no rings).
-    //The draft's (renderSpots) and the saved board's (showScoringTowers) alike
-    private static renderSpotRings(layer: HTMLDivElement, rings: { legalNewSpots: NexoSpot[]; replaceableTowers: NexoTower[]; selectedSpot?: NexoSpot | null; } | null): void {
-        layer.innerHTML = '';
-        //every ring's dashes march on one clock (Game.scss: spot-ring-march): rebuilt spots carry on instead of starting over
-        layer.style.setProperty('--spot-ring-march-delay', `-${Math.round(performance.now())}ms`);
-        if(!rings)
-            return;
-
-        const legalKeys = new Set(rings.legalNewSpots.map(spot => BoardRules.key(spot.x, spot.y)));
-        const replaceableKeys = new Set(rings.replaceableTowers.map(tower => BoardRules.key(tower.x, tower.y)));
-        const selectedSpot = rings.selectedSpot ?? null;
-        const selectedKey = selectedSpot ? BoardRules.key(selectedSpot.x, selectedSpot.y) : null;
-
-        const shownSpots = new Map<string, NexoSpot>();
-        for(const spot of [...rings.legalNewSpots, ...rings.replaceableTowers, ...(selectedSpot ? [selectedSpot] : [])])
-            shownSpots.set(BoardRules.key(spot.x, spot.y), { x: spot.x, y: spot.y });
-
-        shownSpots.forEach((shownSpot, key) => {
-            const spot = document.createElement('div');
-            spot.className = 'board-spot';
-            BoardHandler.placeOnBoard(spot, shownSpot);
-
-            if(legalKeys.has(key))
-                spot.classList.add('legal-spot', 'clickable-spot');
-            if(replaceableKeys.has(key))
-                spot.classList.add('replaceable-spot', 'clickable-spot');
-            if(key === selectedKey)
-                spot.classList.add('selected-spot');
-            if(legalKeys.has(key) || replaceableKeys.has(key))
-                spot.innerHTML = BoardHandler.SPOT_RING_SVG; //the dashed outline (the fill is the spot's ::before)
-
-            layer.appendChild(spot);
-        });
     }
 
     //the turn being drafted (PlaceTowers), or null once it is over: its towers shown semi-transparent on their spots (a replaced
@@ -997,22 +988,20 @@ export class BoardHandler {
     /**
      * [BGA] The scoreboard's highlight (ScoreHighlightHandler), always on the saved board: every tower of each of these players'
      * largest area on the confirmed board (BoardRules.getLargestGroups, the server's rule; of areas tied for largest, the top-left
-     * one, getTopLeftGroup) stays as it is, every other board tower dims (Game.scss: #nexo-board.nexo-score-highlight, a filter only). Found by board coordinates,
-     * so they follow however the grid grew or slid. With a draft (savedSpots, PlaceTowers.getSavedBoardSpots), the board shows
+     * one, getTopLeftGroup) stays as it is, every other board tower dims (Game.scss: #nexo-board.nexo-score-highlight, a filter only),
+     * and every placement ring hides (the same class: only the towers show). Found by board coordinates,
+     * so they follow however the grid grew or slid. With a draft to hide (PlaceTowers.hasDraftToHide), the board shows
      * itself as if nothing were drafted: html.nexo-saved-board-view hides the draft's towers, rings, controls and bubble in CSS,
-     * undoes a replaced tower's fade, shows the status bar's icons full and hides the scoreboard's previews, and the saved board's
-     * own rings are drawn in savedSpotsLayer. Nothing of the draft is removed or rebuilt (neither this.draft nor PlaceTowers'),
-     * so clearScoringTowers shows it exactly as it was. Refused (false) once the end-game display is on: its classes
+     * undoes a replaced tower's fade, shows the status bar's icons full and hides the scoreboard's previews. Nothing of the
+     * draft is removed or rebuilt (neither this.draft nor PlaceTowers'), so clearScoringTowers shows it exactly as it was. Refused (false) once the end-game display is on: its classes
      * (showing-largest-groups, largest-group-tower) are never touched here
      */
-    public showScoringTowers(playerIDs: number[], savedSpots: SavedBoardSpots | null): boolean {
+    public showScoringTowers(playerIDs: number[], hideDraft: boolean): boolean {
         if(this.boardElement.classList.contains('showing-largest-groups'))
             return false;
 
-        if(savedSpots && !BoardHandler.isShowingSavedBoard()){
-            BoardHandler.renderSpotRings(this.savedSpotsLayer, savedSpots);
+        if(hideDraft)
             document.documentElement.classList.add(BoardHandler.SAVED_BOARD_VIEW_CLASS);
-        }
 
         const scoringKeys = new Set<string>();
         for(const playerID of playerIDs){
@@ -1040,10 +1029,7 @@ export class BoardHandler {
     public clearScoringTowers(): void {
         this.scoringHops.forEach(towerElement => this.stopTowerJump(towerElement)); //no tower left raised, none cloned mid-hop by a turn's flights
         this.scoringHops = [];
-        if(BoardHandler.isShowingSavedBoard()){
-            document.documentElement.classList.remove(BoardHandler.SAVED_BOARD_VIEW_CLASS);
-            BoardHandler.renderSpotRings(this.savedSpotsLayer, null);
-        }
+        document.documentElement.classList.remove(BoardHandler.SAVED_BOARD_VIEW_CLASS);
         this.boardElement.classList.remove('nexo-score-highlight');
         this.towersLayer.querySelectorAll('.scoring-tower').forEach(towerElement => towerElement.classList.remove('scoring-tower'));
     }

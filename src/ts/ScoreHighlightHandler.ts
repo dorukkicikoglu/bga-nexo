@@ -13,8 +13,8 @@ import { Game } from "./Game";
 
 /**
  * [BGA] The scoreboard at the board's top centre shows what it counts, on the saved board: both players' largest areas stay as
- * they are (one each: the top-left of areas tied for largest) and every other tower dims (BoardHandler.showScoringTowers,
- * Game.scss: .nexo-score-highlight). With towers drafted, the draft steps aside while it shows (PlaceTowers.getSavedBoardSpots,
+ * they are (one each: the top-left of areas tied for largest), every other tower dims and every placement ring hides
+ * (BoardHandler.showScoringTowers, Game.scss: .nexo-score-highlight). With towers drafted, the draft steps aside while it shows (PlaceTowers.hasDraftToHide,
  * html.nexo-saved-board-view: the board, the status bar's icons and the scoreboard as if nothing were drafted) and comes back
  * exactly as it was when it clears; "Confirm anyway?" closes. The highlighted towers hop once as it starts (the log rows' hop,
  * BoardHandler.hopScoringTowers; none with reduced motion), stopped at once if it clears mid-hop. The whole scoreboard does the same, wherever it is pointed or tapped.
@@ -110,12 +110,12 @@ export class ScoreHighlightHandler {
             return;
 
         const playerIDs = Object.keys(this.game.players).map(Number); //both players' areas, always together
-        const savedSpots = this.game.placeTowers?.getSavedBoardSpots() ?? null; //null: no draft to step aside from
-        if(!this.game.boardHandler.showScoringTowers(playerIDs, savedSpots))
+        const hideDraft = this.game.placeTowers?.hasDraftToHide() ?? false;
+        if(!this.game.boardHandler.showScoringTowers(playerIDs, hideDraft))
             return;
         this.shown = true;
         this.game.boardHandler.hopScoringTowers(); //once per start: never again while it stays on
-        if(savedSpots)
+        if(hideDraft)
             this.game.confirmPopover.close(); //a question about the draft, which is hidden: the confirm button asks again
     }
 }

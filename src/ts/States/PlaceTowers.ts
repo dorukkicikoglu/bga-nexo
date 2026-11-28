@@ -85,41 +85,33 @@ export class PlaceTowers {
     }
 
     private canDraft(): boolean { return this.drafting && !this.confirming && !this.game.isInterfaceLocked(); }
-    //the rule helpers below read the draft's towers, or any other list (getSavedBoardSpots: none), never changing the draft
-    private getDiscsUsed(pending: PendingTower[] = this.pending): number { return pending.reduce((sum, tower) => sum + tower.height, 0); }
-    private getDiscsLeft(pending: PendingTower[] = this.pending): number { return Math.max(0, (this.stateArgs?.discsThisTurn ?? 0) - this.getDiscsUsed(pending)); }
+    private getDiscsUsed(): number { return this.pending.reduce((sum, tower) => sum + tower.height, 0); }
+    private getDiscsLeft(): number { return Math.max(0, (this.stateArgs?.discsThisTurn ?? 0) - this.getDiscsUsed()); }
 
     //the towers on the board plus the draft's new towers: what adjacency and the grid's bounds are checked against
-    private getDraftOccupied(pending: PendingTower[] = this.pending): Map<string, NexoSpot> {
+    private getDraftOccupied(): Map<string, NexoSpot> {
         const occupied = new Map<string, NexoSpot>(this.game.boardHandler.getTowerMap());
-        for(const tower of pending){
+        for(const tower of this.pending){
             if(tower.kind === 'new')
                 occupied.set(BoardRules.key(tower.x, tower.y), tower);
         }
         return occupied;
     }
 
-    private getLegalNewSpots(pending: PendingTower[] = this.pending): NexoSpot[] {
-        if(this.getDiscsLeft(pending) < this.game.getRules().minTowerHeight)
+    private getLegalNewSpots(): NexoSpot[] {
+        if(this.getDiscsLeft() < this.game.getRules().minTowerHeight)
             return [];
-        return this.game.boardRules.getLegalNewSpots(this.getDraftOccupied(pending));
+        return this.game.boardRules.getLegalNewSpots(this.getDraftOccupied());
     }
 
     //enemy towers on the board, not already replaced in this draft, that the discs left can out-height
-    private getReplaceableTowers(pending: PendingTower[] = this.pending): NexoTower[] {
-        return this.game.boardHandler.getTowers().filter(tower => this.getCaptureCheck(tower, pending)?.canCapture);
+    private getReplaceableTowers(): NexoTower[] {
+        return this.game.boardHandler.getTowers().filter(tower => this.getCaptureCheck(tower)?.canCapture);
     }
 
-    /**
-     * [BGA] The target rings of the saved board, as if nothing were drafted (the same helpers with no drafted tower), for the
-     * scoreboard's highlight (ScoreHighlightHandler, BoardHandler.showScoringTowers), or null when there is no draft to step
-     * aside from (not my turn, nothing drafted yet, the turn on its way): then the board already is the saved board. Reads only
-     */
-    public getSavedBoardSpots(): SavedBoardSpots | null {
-        if(!this.drafting || this.confirming || this.pending.length === 0)
-            return null;
-        return { legalNewSpots: this.getLegalNewSpots([]), replaceableTowers: this.getReplaceableTowers([]) };
-    }
+    //[BGA] whether the scoreboard's highlight has a draft to hide (ScoreHighlightHandler, BoardHandler.showScoringTowers): towers
+    //drafted on my turn, not on their way yet. Otherwise the board already is the saved board. Reads only
+    public hasDraftToHide(): boolean { return this.drafting && !this.confirming && this.pending.length > 0; }
 
     //[BGA] the board towers a click answers with a warning (warningTowerClicked): those with a sentence in getTowerWarningHTML
     private getWarningTowers(): NexoTower[] {
@@ -146,18 +138,18 @@ export class PlaceTowers {
     //the one rule for replacing a tower: an enemy tower, not already replaced in this draft, takes its height + 1 discs, never
     //more than a tower's highest height, out of the discs left this turn. null when no number of discs could replace it (my own
     //tower, one already replaced in this draft, or one already as high as a tower goes)
-    private getCaptureCheck(tower: NexoTower, pending: PendingTower[] = this.pending): CaptureCheck | null {
-        if(tower.player_id === this.game.getMyPlayerID() || this.getPendingAt(tower, pending))
+    private getCaptureCheck(tower: NexoTower): CaptureCheck | null {
+        if(tower.player_id === this.game.getMyPlayerID() || this.getPendingAt(tower))
             return null;
         const needed = tower.height + 1;
         if(needed > this.game.getRules().maxTowerHeight)
             return null;
-        const available = this.getDiscsLeft(pending);
+        const available = this.getDiscsLeft();
         return { canCapture: needed <= available, needed: needed, available: available };
     }
 
-    private getPendingAt(spot: NexoSpot, pending: PendingTower[] = this.pending): PendingTower | undefined {
-        return pending.find(tower => tower.x === spot.x && tower.y === spot.y);
+    private getPendingAt(spot: NexoSpot): PendingTower | undefined {
+        return this.pending.find(tower => tower.x === spot.x && tower.y === spot.y);
     }
 
     //a click on a spot makes its tower the active one: on top of the history, wherever it was

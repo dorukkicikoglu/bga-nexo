@@ -360,7 +360,6 @@ class BoardHandler {
         this.boardElement.innerHTML = `
             <div class="board-layer">
                 <div class="spots-layer"></div>
-                <div class="saved-spots-layer"></div>
                 <div class="towers-layer"></div>
                 <div class="draft-controls-layer"></div>
                 <div class="board-message-layer"></div>
@@ -368,7 +367,6 @@ class BoardHandler {
         `;
         this.layerElement = this.boardElement.querySelector('.board-layer');
         this.spotsLayer = this.boardElement.querySelector('.spots-layer');
-        this.savedSpotsLayer = this.boardElement.querySelector('.saved-spots-layer');
         this.towersLayer = this.boardElement.querySelector('.towers-layer');
         this.controlsLayer = this.boardElement.querySelector('.draft-controls-layer');
         this.messageLayer = this.boardElement.querySelector('.board-message-layer');
@@ -763,42 +761,37 @@ class BoardHandler {
     //clickable to them): the legal spots (an ellipse ring where the tower's bottom disc would go, in their own disc color),
     //the replaceable enemy towers and the gold ring under the drafted tower clicked last. Empty spots and the grid's outline are never drawn
     renderSpots() {
+        this.spotsLayer.innerHTML = '';
+        //every ring's dashes march on one clock (Game.scss: spot-ring-march): rebuilt spots carry on instead of starting over
+        this.spotsLayer.style.setProperty('--spot-ring-march-delay', `-${Math.round(performance.now())}ms`);
         this.boxLegalSpots = this.getBoxLegalSpots();
-        BoardHandler.renderSpotRings(this.spotsLayer, (this.draft && !this.game.isReplay()) ? this.draft : null);
+        if (this.draft && !this.game.isReplay()) {
+            const legalKeys = new Set(this.draft.legalNewSpots.map(spot => BoardRules.key(spot.x, spot.y)));
+            const replaceableKeys = new Set(this.draft.replaceableTowers.map(tower => BoardRules.key(tower.x, tower.y)));
+            const selectedSpot = this.draft.selectedSpot;
+            const selectedKey = selectedSpot ? BoardRules.key(selectedSpot.x, selectedSpot.y) : null;
+            const shownSpots = new Map();
+            for (const spot of [...this.draft.legalNewSpots, ...this.draft.replaceableTowers, ...(selectedSpot ? [selectedSpot] : [])])
+                shownSpots.set(BoardRules.key(spot.x, spot.y), { x: spot.x, y: spot.y });
+            shownSpots.forEach((shownSpot, key) => {
+                const spot = document.createElement('div');
+                spot.className = 'board-spot';
+                BoardHandler.placeOnBoard(spot, shownSpot);
+                if (legalKeys.has(key))
+                    spot.classList.add('legal-spot', 'clickable-spot');
+                if (replaceableKeys.has(key))
+                    spot.classList.add('replaceable-spot', 'clickable-spot');
+                if (key === selectedKey)
+                    spot.classList.add('selected-spot');
+                if (legalKeys.has(key) || replaceableKeys.has(key))
+                    spot.innerHTML = BoardHandler.SPOT_RING_SVG; //the dashed outline (the fill is the spot's ::before)
+                this.spotsLayer.appendChild(spot);
+            });
+        }
         if (this.draft)
             this.boardElement.setAttribute('data-legal-spot-color', this.draft.discColor); //the drafting player's own disc color
         else
             this.boardElement.removeAttribute('data-legal-spot-color');
-    }
-    //a layer's rings, rebuilt: the legal spots, the replaceable towers and the gold ring under selectedSpot (none with no rings).
-    //The draft's (renderSpots) and the saved board's (showScoringTowers) alike
-    static renderSpotRings(layer, rings) {
-        layer.innerHTML = '';
-        //every ring's dashes march on one clock (Game.scss: spot-ring-march): rebuilt spots carry on instead of starting over
-        layer.style.setProperty('--spot-ring-march-delay', `-${Math.round(performance.now())}ms`);
-        if (!rings)
-            return;
-        const legalKeys = new Set(rings.legalNewSpots.map(spot => BoardRules.key(spot.x, spot.y)));
-        const replaceableKeys = new Set(rings.replaceableTowers.map(tower => BoardRules.key(tower.x, tower.y)));
-        const selectedSpot = rings.selectedSpot ?? null;
-        const selectedKey = selectedSpot ? BoardRules.key(selectedSpot.x, selectedSpot.y) : null;
-        const shownSpots = new Map();
-        for (const spot of [...rings.legalNewSpots, ...rings.replaceableTowers, ...(selectedSpot ? [selectedSpot] : [])])
-            shownSpots.set(BoardRules.key(spot.x, spot.y), { x: spot.x, y: spot.y });
-        shownSpots.forEach((shownSpot, key) => {
-            const spot = document.createElement('div');
-            spot.className = 'board-spot';
-            BoardHandler.placeOnBoard(spot, shownSpot);
-            if (legalKeys.has(key))
-                spot.classList.add('legal-spot', 'clickable-spot');
-            if (replaceableKeys.has(key))
-                spot.classList.add('replaceable-spot', 'clickable-spot');
-            if (key === selectedKey)
-                spot.classList.add('selected-spot');
-            if (legalKeys.has(key) || replaceableKeys.has(key))
-                spot.innerHTML = BoardHandler.SPOT_RING_SVG; //the dashed outline (the fill is the spot's ::before)
-            layer.appendChild(spot);
-        });
     }
     //the turn being drafted (PlaceTowers), or null once it is over: its towers shown semi-transparent on their spots (a replaced
     //enemy tower fades under its replacement) with their count badges and undo buttons, legal spots and replaceable towers highlighted
@@ -1165,21 +1158,19 @@ class BoardHandler {
     /**
      * [BGA] The scoreboard's highlight (ScoreHighlightHandler), always on the saved board: every tower of each of these players'
      * largest area on the confirmed board (BoardRules.getLargestGroups, the server's rule; of areas tied for largest, the top-left
-     * one, getTopLeftGroup) stays as it is, every other board tower dims (Game.scss: #nexo-board.nexo-score-highlight, a filter only). Found by board coordinates,
-     * so they follow however the grid grew or slid. With a draft (savedSpots, PlaceTowers.getSavedBoardSpots), the board shows
+     * one, getTopLeftGroup) stays as it is, every other board tower dims (Game.scss: #nexo-board.nexo-score-highlight, a filter only),
+     * and every placement ring hides (the same class: only the towers show). Found by board coordinates,
+     * so they follow however the grid grew or slid. With a draft to hide (PlaceTowers.hasDraftToHide), the board shows
      * itself as if nothing were drafted: html.nexo-saved-board-view hides the draft's towers, rings, controls and bubble in CSS,
-     * undoes a replaced tower's fade, shows the status bar's icons full and hides the scoreboard's previews, and the saved board's
-     * own rings are drawn in savedSpotsLayer. Nothing of the draft is removed or rebuilt (neither this.draft nor PlaceTowers'),
-     * so clearScoringTowers shows it exactly as it was. Refused (false) once the end-game display is on: its classes
+     * undoes a replaced tower's fade, shows the status bar's icons full and hides the scoreboard's previews. Nothing of the
+     * draft is removed or rebuilt (neither this.draft nor PlaceTowers'), so clearScoringTowers shows it exactly as it was. Refused (false) once the end-game display is on: its classes
      * (showing-largest-groups, largest-group-tower) are never touched here
      */
-    showScoringTowers(playerIDs, savedSpots) {
+    showScoringTowers(playerIDs, hideDraft) {
         if (this.boardElement.classList.contains('showing-largest-groups'))
             return false;
-        if (savedSpots && !BoardHandler.isShowingSavedBoard()) {
-            BoardHandler.renderSpotRings(this.savedSpotsLayer, savedSpots);
+        if (hideDraft)
             document.documentElement.classList.add(BoardHandler.SAVED_BOARD_VIEW_CLASS);
-        }
         const scoringKeys = new Set();
         for (const playerID of playerIDs) {
             for (const spot of BoardHandler.getTopLeftGroup(BoardRules.getLargestGroups(this.towers, playerID)))
@@ -1204,10 +1195,7 @@ class BoardHandler {
     clearScoringTowers() {
         this.scoringHops.forEach(towerElement => this.stopTowerJump(towerElement)); //no tower left raised, none cloned mid-hop by a turn's flights
         this.scoringHops = [];
-        if (BoardHandler.isShowingSavedBoard()) {
-            document.documentElement.classList.remove(BoardHandler.SAVED_BOARD_VIEW_CLASS);
-            BoardHandler.renderSpotRings(this.savedSpotsLayer, null);
-        }
+        document.documentElement.classList.remove(BoardHandler.SAVED_BOARD_VIEW_CLASS);
         this.boardElement.classList.remove('nexo-score-highlight');
         this.towersLayer.querySelectorAll('.scoring-tower').forEach(towerElement => towerElement.classList.remove('scoring-tower'));
     }
@@ -1336,37 +1324,29 @@ class PlaceTowers {
         this.game.setScorePreviews(null);
     }
     canDraft() { return this.drafting && !this.confirming && !this.game.isInterfaceLocked(); }
-    //the rule helpers below read the draft's towers, or any other list (getSavedBoardSpots: none), never changing the draft
-    getDiscsUsed(pending = this.pending) { return pending.reduce((sum, tower) => sum + tower.height, 0); }
-    getDiscsLeft(pending = this.pending) { return Math.max(0, (this.stateArgs?.discsThisTurn ?? 0) - this.getDiscsUsed(pending)); }
+    getDiscsUsed() { return this.pending.reduce((sum, tower) => sum + tower.height, 0); }
+    getDiscsLeft() { return Math.max(0, (this.stateArgs?.discsThisTurn ?? 0) - this.getDiscsUsed()); }
     //the towers on the board plus the draft's new towers: what adjacency and the grid's bounds are checked against
-    getDraftOccupied(pending = this.pending) {
+    getDraftOccupied() {
         const occupied = new Map(this.game.boardHandler.getTowerMap());
-        for (const tower of pending) {
+        for (const tower of this.pending) {
             if (tower.kind === 'new')
                 occupied.set(BoardRules.key(tower.x, tower.y), tower);
         }
         return occupied;
     }
-    getLegalNewSpots(pending = this.pending) {
-        if (this.getDiscsLeft(pending) < this.game.getRules().minTowerHeight)
+    getLegalNewSpots() {
+        if (this.getDiscsLeft() < this.game.getRules().minTowerHeight)
             return [];
-        return this.game.boardRules.getLegalNewSpots(this.getDraftOccupied(pending));
+        return this.game.boardRules.getLegalNewSpots(this.getDraftOccupied());
     }
     //enemy towers on the board, not already replaced in this draft, that the discs left can out-height
-    getReplaceableTowers(pending = this.pending) {
-        return this.game.boardHandler.getTowers().filter(tower => this.getCaptureCheck(tower, pending)?.canCapture);
+    getReplaceableTowers() {
+        return this.game.boardHandler.getTowers().filter(tower => this.getCaptureCheck(tower)?.canCapture);
     }
-    /**
-     * [BGA] The target rings of the saved board, as if nothing were drafted (the same helpers with no drafted tower), for the
-     * scoreboard's highlight (ScoreHighlightHandler, BoardHandler.showScoringTowers), or null when there is no draft to step
-     * aside from (not my turn, nothing drafted yet, the turn on its way): then the board already is the saved board. Reads only
-     */
-    getSavedBoardSpots() {
-        if (!this.drafting || this.confirming || this.pending.length === 0)
-            return null;
-        return { legalNewSpots: this.getLegalNewSpots([]), replaceableTowers: this.getReplaceableTowers([]) };
-    }
+    //[BGA] whether the scoreboard's highlight has a draft to hide (ScoreHighlightHandler, BoardHandler.showScoringTowers): towers
+    //drafted on my turn, not on their way yet. Otherwise the board already is the saved board. Reads only
+    hasDraftToHide() { return this.drafting && !this.confirming && this.pending.length > 0; }
     //[BGA] the board towers a click answers with a warning (warningTowerClicked): those with a sentence in getTowerWarningHTML
     getWarningTowers() {
         return this.game.boardHandler.getTowers().filter(tower => this.getTowerWarningHTML(tower) !== null);
@@ -1389,17 +1369,17 @@ class PlaceTowers {
     //the one rule for replacing a tower: an enemy tower, not already replaced in this draft, takes its height + 1 discs, never
     //more than a tower's highest height, out of the discs left this turn. null when no number of discs could replace it (my own
     //tower, one already replaced in this draft, or one already as high as a tower goes)
-    getCaptureCheck(tower, pending = this.pending) {
-        if (tower.player_id === this.game.getMyPlayerID() || this.getPendingAt(tower, pending))
+    getCaptureCheck(tower) {
+        if (tower.player_id === this.game.getMyPlayerID() || this.getPendingAt(tower))
             return null;
         const needed = tower.height + 1;
         if (needed > this.game.getRules().maxTowerHeight)
             return null;
-        const available = this.getDiscsLeft(pending);
+        const available = this.getDiscsLeft();
         return { canCapture: needed <= available, needed: needed, available: available };
     }
-    getPendingAt(spot, pending = this.pending) {
-        return pending.find(tower => tower.x === spot.x && tower.y === spot.y);
+    getPendingAt(spot) {
+        return this.pending.find(tower => tower.x === spot.x && tower.y === spot.y);
     }
     //a click on a spot makes its tower the active one: on top of the history, wherever it was
     activate(spot) {
@@ -2242,8 +2222,8 @@ LogHighlightHandler.LOG_CLOSE_STABLE_FRAMES = 3;
 
 /**
  * [BGA] The scoreboard at the board's top centre shows what it counts, on the saved board: both players' largest areas stay as
- * they are (one each: the top-left of areas tied for largest) and every other tower dims (BoardHandler.showScoringTowers,
- * Game.scss: .nexo-score-highlight). With towers drafted, the draft steps aside while it shows (PlaceTowers.getSavedBoardSpots,
+ * they are (one each: the top-left of areas tied for largest), every other tower dims and every placement ring hides
+ * (BoardHandler.showScoringTowers, Game.scss: .nexo-score-highlight). With towers drafted, the draft steps aside while it shows (PlaceTowers.hasDraftToHide,
  * html.nexo-saved-board-view: the board, the status bar's icons and the scoreboard as if nothing were drafted) and comes back
  * exactly as it was when it clears; "Confirm anyway?" closes. The highlighted towers hop once as it starts (the log rows' hop,
  * BoardHandler.hopScoringTowers; none with reduced motion), stopped at once if it clears mid-hop. The whole scoreboard does the same, wherever it is pointed or tapped.
@@ -2329,12 +2309,12 @@ class ScoreHighlightHandler {
         if (this.shown || this.game.boardHandler.isApplyingPlacements())
             return;
         const playerIDs = Object.keys(this.game.players).map(Number); //both players' areas, always together
-        const savedSpots = this.game.placeTowers?.getSavedBoardSpots() ?? null; //null: no draft to step aside from
-        if (!this.game.boardHandler.showScoringTowers(playerIDs, savedSpots))
+        const hideDraft = this.game.placeTowers?.hasDraftToHide() ?? false;
+        if (!this.game.boardHandler.showScoringTowers(playerIDs, hideDraft))
             return;
         this.shown = true;
         this.game.boardHandler.hopScoringTowers(); //once per start: never again while it stays on
-        if (savedSpots)
+        if (hideDraft)
             this.game.confirmPopover.close(); //a question about the draft, which is hidden: the confirm button asks again
     }
 }

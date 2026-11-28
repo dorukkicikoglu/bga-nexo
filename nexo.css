@@ -369,16 +369,12 @@ html.hide-stack-heights .tower-height-number {
   height: 0px;
 }
 
-.spots-layer, .saved-spots-layer, .towers-layer, .draft-controls-layer, .board-message-layer {
+.spots-layer, .towers-layer, .draft-controls-layer, .board-message-layer {
   position: absolute;
   left: 0px;
   top: 0px;
   width: 0px;
   height: 0px;
-}
-
-.saved-spots-layer {
-  pointer-events: none;
 }
 
 .board-spot {
@@ -1091,11 +1087,11 @@ body .confirm-popover[data-placement=above] .confirm-popover-arrow {
     transition: none;
   }
 }
-html:not(.nexo-saved-board-view) #nexo-board .saved-spots-layer {
-  display: none;
+#nexo-board.nexo-score-highlight:not(.showing-largest-groups) .spots-layer {
+  visibility: hidden;
 }
 
-html.nexo-saved-board-view #nexo-board .spots-layer, html.nexo-saved-board-view #nexo-board .draft-controls-layer, html.nexo-saved-board-view #nexo-board .board-message-layer, html.nexo-saved-board-view #nexo-board .towers-layer .pending-tower {
+html.nexo-saved-board-view #nexo-board .draft-controls-layer, html.nexo-saved-board-view #nexo-board .board-message-layer, html.nexo-saved-board-view #nexo-board .towers-layer .pending-tower {
   visibility: hidden;
 }
 html.nexo-saved-board-view #nexo-board .towers-layer .board-tower.being-replaced {
@@ -1706,5 +1702,3 @@ body .passed-banner.passed-banner-flying .passed-banner-name {
 .dijitTooltipLeft, .dijitTooltipRight {
   max-width: calc(100vw - 30px);
 }
-
-/*# sourceMappingURL=nexo.css.map */
