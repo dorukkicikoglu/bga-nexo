@@ -847,3 +847,20 @@ Deploy `nexo.css`. No server or TS change. Check on desktop and on a phone, as r
 - [ ] PASSED: the stamp is centred over the bigger stacks (`gameui.debug_passAnim(2)`), and the banner flies onto it.
 - [ ] Flights: discs leave the top of the stacks and land back on them exactly, for your turn, the opponent's turn, and a replacement that sends discs back.
 - [ ] Narrow window: the stacks stay on one line and still shrink rather than meet in the middle.
+
+## After M1: hold to undo all
+
+Deploy `modules/js/Game.js` and `nexo.css`. No server change. Check on desktop (mouse) and on a phone (or a ~375px window with touch emulation), with 2 or 3 drafted towers unless said otherwise.
+
+- [ ] Tooltip: resting the mouse on the undo button shows "Tap: undo this tower. Hold: undo all".
+- [ ] Tap (a quick click or tap): only the active tower goes, as before; the tower clicked before it becomes active, with the buttons under it. Nothing grows or fills.
+- [ ] Short hold then release (about half a second): after about a quarter of a second the button grows (about 1.3x on desktop, 1.6x under a finger) and fills from the bottom in red-orange; on release nothing is undone, the fill drains and the button shrinks back quickly. A tap right after it works normally.
+- [ ] Full hold (about 0.7s): when the fill reaches the top, the button pulses once and every drafted tower goes at once, while still holding: no badges, no gold ring, no buttons, the confirm ring gone, the status bar's disc icons all full again, no "would be" scores. Releasing afterwards does nothing (no tower drafted on the spot under the finger or mouse). A phone with vibration buzzes briefly.
+- [ ] Slide off mid-hold (mouse and finger): moving off the button before it is full cancels like an early release; letting go elsewhere drafts nothing.
+- [ ] Only one drafted tower: a full hold takes it back, like a tap.
+- [ ] "Confirm anyway?" open: pressing the undo button closes it; a full hold then takes everything back.
+- [ ] After a full hold that had moved the board (a draft reaching its edge), the board slides back like after undoing each tower; otherwise nothing moves.
+- [ ] Phone: a long press opens no context menu, selects no text and shows no iOS callout; the page doesn't scroll while the finger is on the button.
+- [ ] Edges: draft at the board's left edge, right edge and bottom row; the grown button is never cut off by the board, and it sits over the confirm button's ring while held.
+- [ ] Reduced motion (OS setting): no growth and no pulse, the fill still shows and a full hold still undoes everything.
+- [ ] While the turn is on its way (after Confirm), the greyed undo button does nothing on a hold.

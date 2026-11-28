@@ -140,6 +140,175 @@ class BoardRules {
  * See http://en.boardgamearena.com/#!doc/Studio for more information.
  * -----
  *
+ * UndoHoldHandler.ts
+ */
+/**
+ * [BGA] Press and hold on the board's undo button (BoardHandler.renderPendingControls) takes the whole draft back. Pointer
+ * events only, so mouse, pen and touch share one path. Released within Game.UNDO_HOLD_TAP_WINDOW: a tap, the button's own
+ * click undoes the active tower as before (isTap). Held longer: the button grows and fills bottom to top (.undo-holding,
+ * Game.scss), the fill reaching the top at Game.UNDO_HOLD_DURATION, when the hold completes without waiting for the release:
+ * a vibration, one pulse (.undo-hold-pulse, none with animations off or reduced motion), then onHold (PlaceTowers.undoAllClicked),
+ * and the click that follows the release is swallowed. Let go before that, slide off the button, or a pointercancel: nothing is
+ * undone, the fill drains and the button shrinks back (CSS transitions, so it reverses from wherever it was). Sliding off is
+ * pointerleave or, where the touch stays captured on the button, a pointermove outside its box. One undo button
+ * at a time: attach() takes the new one each time the board rebuilds its controls, and drops any press on the old one
+ */
+class UndoHoldHandler {
+    constructor(game) {
+        this.game = game;
+        this.button = null;
+        this.onHold = null;
+        this.listeners = null;
+        this.press = null;
+        this.suppressClick = false; //the press was a cancelled or completed hold: its click is not a tap
+        this.clickSwallow = null; //after a completed hold, until the click that follows the release
+    }
+    //the undo button just built; onHold takes the whole draft back
+    attach(button, onHold) {
+        this.detach();
+        this.button = button;
+        this.onHold = onHold;
+        this.suppressClick = false;
+        button.style.setProperty('--undo-hold-fill-duration', `${Game.UNDO_HOLD_DURATION - Game.UNDO_HOLD_TAP_WINDOW}ms`);
+        button.style.setProperty('--undo-hold-pulse-duration', `${Game.UNDO_HOLD_PULSE_DURATION}ms`);
+        this.listeners = new AbortController();
+        const signal = this.listeners.signal;
+        button.addEventListener('pointerdown', (event) => this.onPointerDown(event), { signal });
+        button.addEventListener('pointerup', (event) => this.onPointerUp(event), { signal });
+        button.addEventListener('pointercancel', (event) => this.cancel(event.pointerId), { signal });
+        button.addEventListener('pointerleave', (event) => this.cancel(event.pointerId), { signal });
+        button.addEventListener('contextmenu', (event) => event.preventDefault(), { signal }); //a long press opens no menu
+        button.addEventListener('keydown', () => { this.suppressClick = false; }, { signal }); //Enter or Space is always a tap
+    }
+    //the board rebuilt its controls (or the draft ended): any press on the old button ends with nothing undone. A completed
+    //hold's click swallow stays: its own undo is what rebuilt them
+    detach() {
+        this.clearPress();
+        this.listeners?.abort();
+        this.listeners = null;
+        this.button = null;
+        this.onHold = null;
+    }
+    //asked by the button's click listener: whether this click is a tap (undo the active tower), never one ending a hold
+    isTap() {
+        const tap = !this.suppressClick && !this.press;
+        this.suppressClick = false;
+        return tap;
+    }
+    onPointerDown(event) {
+        const button = this.button;
+        if (!button || this.press || button.disabled || (event.pointerType === 'mouse' && event.button !== 0))
+            return;
+        this.suppressClick = false;
+        //touch captures the pointer on the button implicitly: released, so a finger sliding off fires pointerleave. Not every
+        //browser lets go of it, so a move off the button (its box as drawn, grown included) cancels too
+        if (button.hasPointerCapture(event.pointerId))
+            button.releasePointerCapture(event.pointerId);
+        const moves = new AbortController();
+        const pointerID = event.pointerId;
+        window.addEventListener('pointermove', (moveEvent) => {
+            if (moveEvent.pointerId !== pointerID)
+                return;
+            const rect = button.getBoundingClientRect();
+            if (moveEvent.clientX < rect.left || moveEvent.clientX > rect.right || moveEvent.clientY < rect.top || moveEvent.clientY > rect.bottom)
+                this.cancel(pointerID);
+        }, { capture: true, passive: true, signal: moves.signal });
+        button.classList.remove('undo-holding', 'undo-hold-pulse');
+        button.classList.toggle('touch-hold', event.pointerType === 'touch'); //a finger: grows more, so the fill shows around it
+        this.press = {
+            pointerID: pointerID,
+            completing: false,
+            moves: moves,
+            timers: [
+                window.setTimeout(() => button.classList.add('undo-holding'), Game.UNDO_HOLD_TAP_WINDOW),
+                window.setTimeout(() => this.completeHold(), Game.UNDO_HOLD_DURATION),
+            ],
+        };
+    }
+    //released within the tap window: a tap, its click undoes the active tower. Later, before the hold completes: a cancel
+    onPointerUp(event) {
+        if (!this.press || this.press.pointerID !== event.pointerId || this.press.completing)
+            return;
+        if (this.button?.classList.contains('undo-holding'))
+            this.cancel(event.pointerId);
+        else
+            this.clearPress();
+    }
+    //nothing undone: the fill drains and the button shrinks back (Game.scss transitions), and its click, if any, is not a tap
+    cancel(pointerID) {
+        if (!this.press || this.press.pointerID !== pointerID || this.press.completing)
+            return;
+        this.clearPress();
+        this.suppressClick = true;
+        this.button?.classList.remove('undo-holding');
+    }
+    clearPress() {
+        this.press?.timers.forEach(timer => window.clearTimeout(timer));
+        this.press?.moves.abort();
+        this.press = null;
+    }
+    //the fill has reached the top: undo everything now, without waiting for the release
+    completeHold() {
+        const button = this.button;
+        const onHold = this.onHold;
+        if (!this.press || !button || !onHold)
+            return;
+        this.press.completing = true;
+        this.press.moves.abort(); //full: sliding off no longer cancels
+        this.suppressClick = true;
+        this.swallowNextClick(this.press.pointerID);
+        try {
+            navigator.vibrate?.(Game.UNDO_HOLD_VIBRATION);
+        }
+        catch (error) { } //not every browser allows it
+        const finish = () => {
+            this.clearPress();
+            onHold(); //PlaceTowers rebuilds the controls: this button goes with the drafted discs
+            if (button.isConnected) //nothing was undone (the draft could not change): back to normal
+                button.classList.remove('undo-holding', 'undo-hold-pulse');
+        };
+        const animate = this.game.bga.gameui.bgaAnimationsActive() && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!animate) {
+            finish();
+            return;
+        }
+        button.classList.add('undo-hold-pulse');
+        this.press.timers.push(window.setTimeout(finish, Game.UNDO_HOLD_PULSE_DURATION));
+    }
+    //the click that follows a completed hold's release does nothing, wherever it lands (the button is gone by then); given up
+    //UNDO_HOLD_CLICK_SWALLOW_WINDOW after the release if no click comes
+    swallowNextClick(pointerID) {
+        this.clickSwallow?.abort();
+        const swallow = new AbortController();
+        this.clickSwallow = swallow;
+        const end = () => {
+            swallow.abort();
+            if (this.clickSwallow === swallow)
+                this.clickSwallow = null;
+        };
+        document.addEventListener('click', (event) => {
+            event.stopImmediatePropagation();
+            event.preventDefault();
+            end();
+        }, { capture: true, signal: swallow.signal });
+        const onRelease = (event) => {
+            if (event.pointerId === pointerID)
+                window.setTimeout(end, Game.UNDO_HOLD_CLICK_SWALLOW_WINDOW);
+        };
+        window.addEventListener('pointerup', onRelease, { capture: true, signal: swallow.signal });
+        window.addEventListener('pointercancel', onRelease, { capture: true, signal: swallow.signal });
+    }
+}
+
+/**
+ *------
+ * BGA framework: Gregory Isabelli & Emmanuel Colin & BoardGameArena
+ * Nexo implementation : © Doruk Kicikoglu <doruk.kicikoglu@gmail.com>
+ *
+ * This code has been produced on the BGA studio platform for use on http://boardgamearena.com.
+ * See http://en.boardgamearena.com/#!doc/Studio for more information.
+ * -----
+ *
  * BoardHandler.ts
  */
 /**
@@ -185,6 +354,7 @@ class BoardHandler {
         this.applyingPlacements = false; //a confirmed turn is playing (applyPlacements): no scoring highlight until it has landed
         this.boardElement = document.getElementById('nexo-board');
         this.columnElement = document.getElementById('nexo-board-column');
+        this.undoHoldHandler = new UndoHoldHandler(game);
         this.boardSize = this.readBoardSize();
         this.boardElement.style.setProperty('--board-size', this.boardSize.toString());
         this.boardElement.innerHTML = `
@@ -663,13 +833,14 @@ class BoardHandler {
         }
     }
     //on each drafted tower, in a layer over every tower: a badge with its height (the discs it adds) on its top right corner.
-    //Under the active tower only, round buttons side by side: undo (takes it back) and confirm (sends the whole turn).
+    //Under the active tower only, round buttons side by side: undo (takes it back; held, the whole draft) and confirm (sends the whole turn).
     //Game.scss keeps them inside the board (nudged sideways, or above the tower on the bottom row). Their clicks never reach
     //the tower or spot underneath. While the turn is on its way to the server, both are disabled. The confirm button wears a
     //ring of one segment per disc the turn may use, filled for each drafted disc (createConfirmRing): light green while discs
     //are left (still a live button: a turn may stop early), solid green once every disc is drafted, with one pulse when it
     //gets there (not on a render that was already full, nor with animations off or reduced motion)
     renderPendingControls() {
+        this.undoHoldHandler.detach(); //a press on the old undo button ends with nothing undone
         this.controlsLayer.innerHTML = '';
         const draft = this.draft;
         const full = !!draft && draft.discsThisTurn > 0 && draft.discsUsed >= draft.discsThisTurn;
@@ -706,7 +877,13 @@ class BoardHandler {
                             confirmButton.classList.remove('confirm-full-pulse');
                     });
                 }
-                actions.append(this.createPendingButton('pending-undo-button', _('Take this tower back'), BoardHandler.UNDO_ICON_SVG, draft.confirming, () => this.draftClickHandlers?.undoClicked(spot)), confirmButton);
+                //[BGA] a tap takes this tower back; held (UndoHoldHandler), the whole draft. The click ending a hold is never a tap
+                const undoButton = this.createPendingButton('pending-undo-button', _('Tap: undo this tower. Hold: undo all'), BoardHandler.UNDO_ICON_SVG, draft.confirming, () => {
+                    if (this.undoHoldHandler.isTap())
+                        this.draftClickHandlers?.undoClicked(spot);
+                });
+                this.undoHoldHandler.attach(undoButton, () => this.draftClickHandlers?.undoAllClicked());
+                actions.append(undoButton, confirmButton);
                 controls.appendChild(actions);
             }
             this.controlsLayer.appendChild(controls);
@@ -1138,6 +1315,7 @@ class PlaceTowers {
         this.game.boardHandler.setDraftClickHandlers({
             spotClicked: spot => this.spotClicked(spot),
             undoClicked: spot => this.undoClicked(spot),
+            undoAllClicked: () => this.undoAllClicked(),
             confirmClicked: () => this.confirmClicked(),
             warningTowerClicked: spot => this.warningTowerClicked(spot),
         });
@@ -1285,6 +1463,12 @@ class PlaceTowers {
         if (this.canDraft() && this.getPendingAt(spot))
             this.removePending(spot);
     }
+    //[BGA] called by BoardHandler: the undo button held (UndoHoldHandler), every drafted tower taken back at once, as if undone
+    //one by one (the history, badges, gold ring, confirm ring and "Confirm anyway?" go, the board's centre is freed). Client only
+    undoAllClicked() {
+        if (this.canDraft() && this.pending.length > 0)
+            this.removePending(...this.pending);
+    }
     addPending(spot, height) {
         const target = this.getSpotTarget(spot);
         if (target === undefined || !this.getHeightOptions(spot).includes(height))
@@ -1293,10 +1477,11 @@ class PlaceTowers {
         this.activate(spot);
         this.update();
     }
-    //a new tower that no longer reaches the board through the turn's other new towers goes too (BoardRules.keepConnectedPending).
-    //Every tower gone leaves the history in update(), so the one clicked before is active again
-    removePending(spot) {
-        const remaining = this.pending.filter(tower => tower.x !== spot.x || tower.y !== spot.y);
+    //takes these drafted towers back (one, or every one: undoAllClicked). A new tower that no longer reaches the board through the
+    //turn's other new towers goes too (BoardRules.keepConnectedPending). Every tower gone leaves the history in update(), so the
+    //one clicked before is active again
+    removePending(...spots) {
+        const remaining = this.pending.filter(tower => !spots.some(spot => tower.x === spot.x && tower.y === spot.y));
         this.pending = BoardRules.keepConnectedPending(this.game.boardHandler.getTowerMap(), remaining);
         this.update();
     }
@@ -3056,6 +3241,14 @@ Game.TOWER_MESSAGE_FADE_IN = 150;
 Game.TOWER_MESSAGE_HOLD = 1800;
 Game.TOWER_MESSAGE_FADE_OUT = 250;
 Game.TOWER_MESSAGE_EDGE_MARGIN = 6; //screen px kept between the bubble and the board's edges
+//[BGA] press and hold on the board's undo button takes the whole draft back (UndoHoldHandler; the grow, fill and drain are
+//Game.scss: $undo-hold-*). Released within the tap window: a tap (undo the active tower); later but before the hold's end:
+//nothing undone. The button grows and fills from the tap window's end, the fill reaching the top at UNDO_HOLD_DURATION
+Game.UNDO_HOLD_DURATION = 700;
+Game.UNDO_HOLD_TAP_WINDOW = 250;
+Game.UNDO_HOLD_PULSE_DURATION = 160; //the pulse once full, before the draft goes (none with animations off or reduced motion)
+Game.UNDO_HOLD_VIBRATION = 30; //ms of navigator.vibrate once full, where available
+Game.UNDO_HOLD_CLICK_SWALLOW_WINDOW = 500; //ms after a completed hold's release during which its click is swallowed
 //[BGA] a log row's towers jump on the board (LogHighlightHandler, BoardHandler.jumpTowers; the jump itself is CSS only, Game.scss:
 //$tower-jump-*): after hovering a row this long (skimming the log jumps nothing), this many jumps; a tap, once the mobile log
 //has closed (at most LOG_CLOSE_MAX_WAIT), this many

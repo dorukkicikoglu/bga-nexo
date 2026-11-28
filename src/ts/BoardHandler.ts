@@ -11,6 +11,7 @@
  */
 import { Game } from "./Game";
 import { BoardRules } from "./BoardRules";
+import { UndoHoldHandler } from "./UndoHoldHandler";
 
 //what the turn being drafted shows on the board (PlaceTowers, for the active player only)
 export type DraftView = {
@@ -30,6 +31,7 @@ export type DraftView = {
 export type DraftClickHandlers = {
     spotClicked: (spot: NexoSpot) => void;
     undoClicked: (spot: NexoSpot) => void;
+    undoAllClicked: () => void; //[BGA] the undo button held (UndoHoldHandler): the whole draft taken back
     confirmClicked: () => void;
     warningTowerClicked: (spot: NexoSpot) => void;
 };
@@ -81,6 +83,7 @@ export class BoardHandler {
     private confirmWasFull: boolean = false; //every disc of the turn was drafted at the last render: the confirm button pulses once on reaching it
     private ringWasFilled: number | null = null; //the confirm ring's filled segments at the last render, null when no confirm button showed
     private applyingPlacements: boolean = false; //a confirmed turn is playing (applyPlacements): no scoring highlight until it has landed
+    private undoHoldHandler: UndoHoldHandler; //[BGA] press and hold on the undo button: the whole draft taken back
 
     //the undo button's icon: a curved arrow turning back counter-clockwise, drawn with currentColor
     //[BGA] the disc sprite (Game.scss .tower-disc): img/wooden_discs.webp, a grid of single discs, WOODEN_SPRITE_COLUMNS across
@@ -102,6 +105,7 @@ export class BoardHandler {
     constructor(private game: Game, towers: NexoTower[]) {
         this.boardElement = document.getElementById('nexo-board') as HTMLDivElement;
         this.columnElement = document.getElementById('nexo-board-column') as HTMLDivElement | null;
+        this.undoHoldHandler = new UndoHoldHandler(game);
         this.boardSize = this.readBoardSize();
         this.boardElement.style.setProperty('--board-size', this.boardSize.toString());
         this.boardElement.innerHTML = `
@@ -630,13 +634,14 @@ export class BoardHandler {
     }
 
     //on each drafted tower, in a layer over every tower: a badge with its height (the discs it adds) on its top right corner.
-    //Under the active tower only, round buttons side by side: undo (takes it back) and confirm (sends the whole turn).
+    //Under the active tower only, round buttons side by side: undo (takes it back; held, the whole draft) and confirm (sends the whole turn).
     //Game.scss keeps them inside the board (nudged sideways, or above the tower on the bottom row). Their clicks never reach
     //the tower or spot underneath. While the turn is on its way to the server, both are disabled. The confirm button wears a
     //ring of one segment per disc the turn may use, filled for each drafted disc (createConfirmRing): light green while discs
     //are left (still a live button: a turn may stop early), solid green once every disc is drafted, with one pulse when it
     //gets there (not on a render that was already full, nor with animations off or reduced motion)
     private renderPendingControls(): void {
+        this.undoHoldHandler.detach(); //a press on the old undo button ends with nothing undone
         this.controlsLayer.innerHTML = '';
         const draft = this.draft;
         const full = !!draft && draft.discsThisTurn > 0 && draft.discsUsed >= draft.discsThisTurn;
@@ -677,10 +682,13 @@ export class BoardHandler {
                             confirmButton.classList.remove('confirm-full-pulse');
                     });
                 }
-                actions.append(
-                    this.createPendingButton('pending-undo-button', _('Take this tower back'), BoardHandler.UNDO_ICON_SVG, draft.confirming, () => this.draftClickHandlers?.undoClicked(spot)),
-                    confirmButton,
-                );
+                //[BGA] a tap takes this tower back; held (UndoHoldHandler), the whole draft. The click ending a hold is never a tap
+                const undoButton = this.createPendingButton('pending-undo-button', _('Tap: undo this tower. Hold: undo all'), BoardHandler.UNDO_ICON_SVG, draft.confirming, () => {
+                    if(this.undoHoldHandler.isTap())
+                        this.draftClickHandlers?.undoClicked(spot);
+                });
+                this.undoHoldHandler.attach(undoButton, () => this.draftClickHandlers?.undoAllClicked());
+                actions.append(undoButton, confirmButton);
                 controls.appendChild(actions);
             }
             this.controlsLayer.appendChild(controls);

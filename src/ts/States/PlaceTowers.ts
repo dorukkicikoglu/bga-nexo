@@ -20,7 +20,8 @@ import { BoardHandler } from "../BoardHandler";
  * every disc left this turn) takes it back, so the next click starts again at the lowest. A turn may hold several towers, so
  * another highlighted spot starts a tower of its own and the others stay. Each drafted tower shows semi-transparent with a
  * count badge. The active tower (the one clicked last that is still drafted: clickHistory) alone has the gold ring and, under
- * it, an undo button that takes it back (with any new tower that no longer reaches the board through the others) and a
+ * it, an undo button that takes it back (with any new tower that no longer reaches the board through the others; held, every
+ * drafted tower: undoAllClicked) and a
  * confirm button, which sends the whole turn (actPlaceTowers, checked again by the server) and is disabled until the server
  * answers. Once the active tower is taken back (undo, or a click past its highest), the one clicked before it is active again. No action buttons in the status bar: they changed its height and moved the board. The status bar keeps
  * one sentence for the whole draft, with one disc icon per disc the turn may use, the drafted ones dimmed (updateTitle); the
@@ -61,6 +62,7 @@ export class PlaceTowers {
         this.game.boardHandler.setDraftClickHandlers({
             spotClicked: spot => this.spotClicked(spot),
             undoClicked: spot => this.undoClicked(spot),
+            undoAllClicked: () => this.undoAllClicked(),
             confirmClicked: () => this.confirmClicked(),
             warningTowerClicked: spot => this.warningTowerClicked(spot),
         });
@@ -230,6 +232,13 @@ export class PlaceTowers {
             this.removePending(spot);
     }
 
+    //[BGA] called by BoardHandler: the undo button held (UndoHoldHandler), every drafted tower taken back at once, as if undone
+    //one by one (the history, badges, gold ring, confirm ring and "Confirm anyway?" go, the board's centre is freed). Client only
+    private undoAllClicked(): void {
+        if(this.canDraft() && this.pending.length > 0)
+            this.removePending(...this.pending);
+    }
+
     private addPending(spot: NexoSpot, height: number): void {
         const target = this.getSpotTarget(spot);
         if(target === undefined || !this.getHeightOptions(spot).includes(height))
@@ -240,10 +249,11 @@ export class PlaceTowers {
         this.update();
     }
 
-    //a new tower that no longer reaches the board through the turn's other new towers goes too (BoardRules.keepConnectedPending).
-    //Every tower gone leaves the history in update(), so the one clicked before is active again
-    private removePending(spot: NexoSpot): void {
-        const remaining = this.pending.filter(tower => tower.x !== spot.x || tower.y !== spot.y);
+    //takes these drafted towers back (one, or every one: undoAllClicked). A new tower that no longer reaches the board through the
+    //turn's other new towers goes too (BoardRules.keepConnectedPending). Every tower gone leaves the history in update(), so the
+    //one clicked before is active again
+    private removePending(...spots: NexoSpot[]): void {
+        const remaining = this.pending.filter(tower => !spots.some(spot => tower.x === spot.x && tower.y === spot.y));
         this.pending = BoardRules.keepConnectedPending(this.game.boardHandler.getTowerMap(), remaining);
         this.update();
     }

@@ -45,6 +45,14 @@ export class Game {
     public static readonly TOWER_MESSAGE_HOLD = 1800;
     public static readonly TOWER_MESSAGE_FADE_OUT = 250;
     public static readonly TOWER_MESSAGE_EDGE_MARGIN = 6; //screen px kept between the bubble and the board's edges
+    //[BGA] press and hold on the board's undo button takes the whole draft back (UndoHoldHandler; the grow, fill and drain are
+    //Game.scss: $undo-hold-*). Released within the tap window: a tap (undo the active tower); later but before the hold's end:
+    //nothing undone. The button grows and fills from the tap window's end, the fill reaching the top at UNDO_HOLD_DURATION
+    public static readonly UNDO_HOLD_DURATION = 700;
+    public static readonly UNDO_HOLD_TAP_WINDOW = 250;
+    public static readonly UNDO_HOLD_PULSE_DURATION = 160; //the pulse once full, before the draft goes (none with animations off or reduced motion)
+    public static readonly UNDO_HOLD_VIBRATION = 30; //ms of navigator.vibrate once full, where available
+    public static readonly UNDO_HOLD_CLICK_SWALLOW_WINDOW = 500; //ms after a completed hold's release during which its click is swallowed
     //[BGA] a log row's towers jump on the board (LogHighlightHandler, BoardHandler.jumpTowers; the jump itself is CSS only, Game.scss:
     //$tower-jump-*): after hovering a row this long (skimming the log jumps nothing), this many jumps; a tap, once the mobile log
     //has closed (at most LOG_CLOSE_MAX_WAIT), this many

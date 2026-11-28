@@ -277,6 +277,18 @@ $pending-actions-offset: 6px; //from the bottom disc down to the buttons (or, ab
 $pending-actions-gap: 14px; //screen px between the two buttons: room for the confirm button's ring
 $pending-actions-edge-margin: 4px; //screen px kept between the buttons and the board's edges
 $pending-undo-background: linear-gradient(160deg, #ffffff 0%, $marble-white-shade 100%);
+//[BGA] press and hold on the undo button takes the whole draft back (UndoHoldHandler; timings Game.UNDO_HOLD_*). Past the tap
+//window it grows (the `scale` property only, so nothing moves) and fills bottom to top in a warm "destructive" red-orange, apart
+//from the confirm green and the red discs, linear over the rest of the hold; the icon turns white as the fill passes it. Let go
+//early (or slide off): the fill drains and the button shrinks back. Reduced motion: the fill only, no growth or pulse
+$undo-hold-scale: 1.3;
+$undo-hold-touch-scale: 1.6; //a finger's press: the fill stays visible around it
+$undo-hold-grow-duration: 150ms;
+$undo-hold-drain-duration: 150ms;
+$undo-hold-fill-background: linear-gradient(0deg, #c4c4c3 0%, #cfcfcf 100%);
+$undo-hold-border-color: #a93a18;
+$undo-hold-icon-color: #ffffff;
+$undo-hold-pulse-scale: 1.12; //times the hold's scale, once full (Game.UNDO_HOLD_PULSE_DURATION)
 //confirm: a green "go" fill with a white tick, apart from the neutral undo and from both players' colors
 $pending-confirm-background: linear-gradient(160deg, #4cae5b 0%, #2f8a3e 100%);
 $pending-confirm-hover-background: linear-gradient(160deg, #5cc06b 0%, #36994a 100%);
@@ -934,6 +946,11 @@ html.hide-stack-heights .tower-height-number{ display: none; }
 .pending-controls{ @include board-place(); pointer-events: none;
     --pending-badge-size: max(calc(#{$pending-badge-min-size} / var(--board-zoom, 1)), calc(var(--cell-size) * #{$pending-badge-size-ratio} * var(--disc-scale, 1)));
     --pending-button-size: max(calc(#{$pending-button-min-size} / var(--board-zoom, 1)), calc(var(--cell-size) * #{$pending-button-size-ratio} * var(--disc-scale, 1)));
+    //[BGA] the most the undo button grows while held (a finger's scale wherever a touch screen may press it): the buttons'
+    //margin from the board's edges counts it, so the grown button is never clipped
+    --undo-hold-max-scale: #{$undo-hold-scale};
+    @media (any-pointer: coarse){ --undo-hold-max-scale: #{$undo-hold-touch-scale}; }
+    @media (prefers-reduced-motion: reduce){ --undo-hold-max-scale: 1; }
 
     .pending-count-badge{ position: absolute; top: 0px; right: 0px; box-sizing: border-box; min-width: var(--pending-badge-size); height: var(--pending-badge-size); padding: 0px 3px;
         display: flex; align-items: center; justify-content: center; border: 2px solid var(--legal-spot-border); border-radius: calc(var(--pending-badge-size) / 2);
@@ -945,11 +962,12 @@ html.hide-stack-heights .tower-height-number{ display: none; }
     //BoardHandler.centerContents), the spot (--x, --y) and --board-size, all in spots. CSS has no condition, so the flip is
     //the overflow below (a length, 0 when it fits) times 1000, capped at the distance from below to above. The container takes
     //clicks too, so a click in the gap never reaches the tower under it (BoardHandler.onBoardClick ignores it)
-    //The confirm button's ring reaches past its box: the margin from the board's edges counts it
+    //The confirm button's ring reaches past its box, and so does the undo button while held: the margin from the board's edges counts both
     .pending-actions{ position: absolute; z-index: 1; display: flex; gap: var(--actions-gap); pointer-events: auto; //z-index: over the other towers' badges
         --actions-gap: calc(#{$pending-actions-gap} / var(--board-zoom, 1));
         --actions-width: calc(var(--pending-actions-count) * var(--pending-button-size) + (var(--pending-actions-count) - 1) * var(--actions-gap));
-        --actions-margin: calc(#{$pending-actions-edge-margin + $pending-confirm-ring-offset + $pending-confirm-ring-width} / var(--board-zoom, 1));
+        --actions-margin: max(calc(#{$pending-actions-edge-margin + $pending-confirm-ring-offset + $pending-confirm-ring-width} / var(--board-zoom, 1)),
+            calc(#{$pending-actions-edge-margin} / var(--board-zoom, 1) + var(--pending-button-size) * (var(--undo-hold-max-scale) - 1) / 2));
         --actions-below-top: calc(var(--cell-size) * #{1 - $tower-base-ratio} + #{$pending-actions-offset});
         --actions-above-top: calc(-1 * var(--pending-button-size) - #{$pending-actions-offset});
         --actions-room-below: calc((var(--board-size) - var(--layer-offset-y, 0) - var(--y)) * var(--cell-size) - var(--actions-margin));
@@ -969,6 +987,22 @@ html.hide-stack-heights .tower-height-number{ display: none; }
     //undo: neutral marble; on hover, like a legal spot: the drafting player's disc color, solid, with its glow
     .pending-undo-button{ border: 1px solid $board-border-color; background: $pending-undo-background; color: $material-charcoal;
         &:not(:disabled):hover, &:not(:disabled):focus-visible{ border-color: var(--legal-spot-border); box-shadow: $pending-button-shadow, 0 0 8px var(--legal-spot-glow); outline: none; }
+
+        //[BGA] press and hold (UndoHoldHandler): a long press never opens a menu, selects or scrolls. The fill is ::before, a
+        //bottom-anchored layer scaled from 0 to the full height (clipped round by the button), under the icon. The transitions
+        //here are the way back (a cancel: the fill drains, the button shrinks), the ones on .undo-holding the way up
+        position: relative; overflow: hidden; isolation: isolate; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+        --undo-hold-scale-now: #{$undo-hold-scale};
+        &.touch-hold{ --undo-hold-scale-now: #{$undo-hold-touch-scale}; }
+        transition: border-color 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease, scale $undo-hold-drain-duration ease-in, color $undo-hold-drain-duration ease-in;
+        &::before{ content: ""; position: absolute; inset: 0px; z-index: -1; background: $undo-hold-fill-background; pointer-events: none;
+            transform-origin: 50% 100%; scale: 1 0; transition: scale $undo-hold-drain-duration ease-in; }
+        &.undo-holding{ z-index: 1; scale: var(--undo-hold-scale-now); border-color: $undo-hold-border-color; color: $undo-hold-icon-color; //z-index: over the confirm button's ring
+            transition: border-color $undo-hold-grow-duration ease-out, box-shadow 0.15s ease, filter 0.15s ease, scale $undo-hold-grow-duration ease-out,
+                color calc(var(--undo-hold-fill-duration) * 0.6) linear calc(var(--undo-hold-fill-duration) * 0.2); //white while the fill crosses the icon
+            &::before{ scale: 1 1; transition: scale var(--undo-hold-fill-duration) linear; }
+        }
+        &.undo-hold-pulse{ animation: undo-hold-pulse var(--undo-hold-pulse-duration) ease-out 1; } //full: one pulse, then the draft goes with the button
     }
     //confirm: solid green once every disc is drafted (data-full="true"), light green while discs are left
     .pending-confirm-button{ position: relative; --confirm-border: 1px; border: var(--confirm-border) solid $pending-confirm-border-color; background: $pending-confirm-background; color: #ffffff;
@@ -1010,6 +1044,11 @@ html.hide-stack-heights .tower-height-number{ display: none; }
     40%{ scale: $pending-confirm-pulse-scale; box-shadow: $pending-button-shadow, 0 0 12px $pending-confirm-glow; }
     100%{ scale: 1; }
 }
+@keyframes undo-hold-pulse{
+    0%{ scale: var(--undo-hold-scale-now); }
+    50%{ scale: calc(var(--undo-hold-scale-now) * #{$undo-hold-pulse-scale}); }
+    100%{ scale: var(--undo-hold-scale-now); }
+}
 @keyframes confirm-ring-segment-pop{
     0%{ scale: 1; }
     45%{ scale: $pending-confirm-ring-pop-scale; }
@@ -1026,6 +1065,8 @@ html.hide-stack-heights .tower-height-number{ display: none; }
 //no pop, no stagger, no pulse: the ring and the button just change state
 @media (prefers-reduced-motion: reduce){
     .pending-confirm-button.confirm-full-pulse, .confirm-ring-segment, .confirm-ring-segment::before{ animation: none !important; }
+    .pending-controls .pending-undo-button.undo-holding{ scale: none; } //the hold's fill stays: it shows progress
+    .pending-controls .pending-undo-button.undo-hold-pulse{ animation: none; }
 }
 
 //"Confirm anyway?" (ConfirmPopover): the board's light marble card, then one line of two buttons sharing its width: "Cancel"
