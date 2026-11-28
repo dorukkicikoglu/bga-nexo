@@ -1270,6 +1270,8 @@ html.nexo-saved-board-view #nexo-top-bar .top-bar-score-preview {
   position: absolute;
   top: 0px;
   height: 100%;
+  width: calc(var(--top-bar-reserve-end) + var(--top-bar-cell) * 0.15);
+  pointer-events: auto;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   -khtml-user-select: none;
@@ -1697,6 +1699,14 @@ body .passed-banner.passed-banner-flying .passed-banner-name {
 .dijitTooltip {
   max-width: calc(100vw - 16px);
   overflow-wrap: break-word;
+}
+
+.nexo-touch-tooltip.dijitTooltip {
+  position: fixed;
+}
+
+.nexo-touch-tooltip .touch-tooltip-passed {
+  margin-top: 0.5em;
 }
 
 .dijitTooltipLeft, .dijitTooltipRight {

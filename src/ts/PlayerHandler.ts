@@ -178,6 +178,7 @@ export class PlayerHandler{
     public showPassedStamp(show: boolean): void {
         this.sideElement.setAttribute('data-passed', show ? 'true' : 'false');
     }
+    public isPassedStampShown(): boolean { return this.sideElement.getAttribute('data-passed') === 'true'; } //the touch tooltip adds its text then
 
     //[BGA] the active player's avatar glows (Game.setActivePlayer)
     public setActive(active: boolean): void {

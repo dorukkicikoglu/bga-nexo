@@ -1208,8 +1208,12 @@ html.nexo-saved-board-view{
   100% { scale: 1; }
 }
 @media (prefers-reduced-motion: reduce){ .top-bar-scoreboard .score-pulse{ animation: none; } }
-//a player's side: the band's height, from its own top corner
-.top-bar-player{ position: absolute; top: 0px; height: 100%; @include non-selectable();
+//a player's side: the band's height, from its own top corner to where the scoreboard starts (the scoreboard's own left / right),
+//so the three zones of the scoring highlight (ScoreHighlightHandler: this side, the scoreboard, the other side) meet with no gap
+//and no overlap. The whole side takes the pointer (that player's highlight; the band under it has no spot); the avatar's part
+//outside it is its child, so it counts too
+.top-bar-player{ position: absolute; top: 0px; height: 100%; width: calc(var(--top-bar-reserve-end) + var(--top-bar-cell) * #{$top-bar-score-margin-ratio});
+    pointer-events: auto; @include non-selectable();
     &[data-side="left"]{ left: 0px; }
     &[data-side="right"]{ right: 0px; }
     //the BGA avatar (184px, PlayerHandler.getAvatarUrls), a circle ringed in the player's color, on the board's corner
@@ -1417,4 +1421,9 @@ $log-types: "towers-placed", "player-passed", "game-end", "game-end-draw"; //gam
 
 //tooltips: no tooltip, BGA's plain ones included, is ever wider than the screen
 .dijitTooltip{ max-width: calc(100vw - 16px); overflow-wrap: break-word; }
+//[BGA] the touch tooltip of a player's side (TooltipHandler.showTouchTooltip, touch-only devices): BGA's own tooltip classes give
+//its look (background, border, arrow, text, dark mode); only its place is ours: fixed in <body>, its left and top and its arrow's
+//left set inline from screen rects (dijit's own .dijitTooltip parks it far off screen until its script places it)
+.nexo-touch-tooltip.dijitTooltip{ position: fixed; }
+.nexo-touch-tooltip .touch-tooltip-passed{ margin-top: 0.5em; } //the PASSED stamp's text, under the reserve's
 .dijitTooltipLeft, .dijitTooltipRight{ max-width: calc(100vw - 30px); }

@@ -1080,12 +1080,20 @@ export class BoardHandler {
     }
 
     /**
-     * [BGA] The scoring highlight's towers (showScoringTowers' scoring-tower: both players' top-left largest groups, on the saved
-     * board) hop once as it starts: the log rows' hop (jumpTowers), Game.SCORE_HIGHLIGHT_HOP_COUNT jumps. None with animations
+     * [BGA] The scoring highlight's towers (showScoringTowers' scoring-tower: the zone's players' top-left largest groups, on the
+     * saved board) hop once as it starts or switches zone: the log rows' hop (jumpTowers), Game.SCORE_HIGHLIGHT_HOP_COUNT jumps. None with animations
      * off or reduced motion (where the log rows' hop pulses instead: here the highlight alone shows). Only the towers it starts are
      * remembered, so clearScoringTowers stops those and never a log row's hop
      */
     public hopScoringTowers(): void {
+        //a switch to another zone (ScoreHighlightHandler): a tower still hopping for the last one but no longer highlighted lands at
+        //once; one highlighted by both keeps its hop (jumpTowers never restarts it) and stays on the list, so a clear still stops it
+        this.scoringHops = this.scoringHops.filter(towerElement => {
+            if(towerElement.classList.contains('scoring-tower'))
+                return true;
+            this.stopTowerJump(towerElement);
+            return false;
+        });
         if(!this.game.bga.gameui.bgaAnimationsActive() || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
             return;
         const spots: NexoSpot[] = [];
@@ -1093,6 +1101,6 @@ export class BoardHandler {
             if(towerElement.classList.contains('scoring-tower'))
                 spots.push({ x: parseInt(towerElement.getAttribute('data-x')), y: parseInt(towerElement.getAttribute('data-y')) });
         });
-        this.scoringHops = this.jumpTowers(spots, Game.SCORE_HIGHLIGHT_HOP_COUNT);
+        this.scoringHops.push(...this.jumpTowers(spots, Game.SCORE_HIGHLIGHT_HOP_COUNT));
     }
 }

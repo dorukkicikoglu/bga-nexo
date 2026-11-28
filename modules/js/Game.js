@@ -1242,12 +1242,20 @@ class BoardHandler {
         this.towerJumpEnds.get(towerElement)?.();
     }
     /**
-     * [BGA] The scoring highlight's towers (showScoringTowers' scoring-tower: both players' top-left largest groups, on the saved
-     * board) hop once as it starts: the log rows' hop (jumpTowers), Game.SCORE_HIGHLIGHT_HOP_COUNT jumps. None with animations
+     * [BGA] The scoring highlight's towers (showScoringTowers' scoring-tower: the zone's players' top-left largest groups, on the
+     * saved board) hop once as it starts or switches zone: the log rows' hop (jumpTowers), Game.SCORE_HIGHLIGHT_HOP_COUNT jumps. None with animations
      * off or reduced motion (where the log rows' hop pulses instead: here the highlight alone shows). Only the towers it starts are
      * remembered, so clearScoringTowers stops those and never a log row's hop
      */
     hopScoringTowers() {
+        //a switch to another zone (ScoreHighlightHandler): a tower still hopping for the last one but no longer highlighted lands at
+        //once; one highlighted by both keeps its hop (jumpTowers never restarts it) and stays on the list, so a clear still stops it
+        this.scoringHops = this.scoringHops.filter(towerElement => {
+            if (towerElement.classList.contains('scoring-tower'))
+                return true;
+            this.stopTowerJump(towerElement);
+            return false;
+        });
         if (!this.game.bga.gameui.bgaAnimationsActive() || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
             return;
         const spots = [];
@@ -1255,7 +1263,7 @@ class BoardHandler {
             if (towerElement.classList.contains('scoring-tower'))
                 spots.push({ x: parseInt(towerElement.getAttribute('data-x')), y: parseInt(towerElement.getAttribute('data-y')) });
         });
-        this.scoringHops = this.jumpTowers(spots, Game.SCORE_HIGHLIGHT_HOP_COUNT);
+        this.scoringHops.push(...this.jumpTowers(spots, Game.SCORE_HIGHLIGHT_HOP_COUNT));
     }
 }
 //the undo button's icon: a curved arrow turning back counter-clockwise, drawn with currentColor
@@ -1735,6 +1743,7 @@ class PlayerHandler {
     showPassedStamp(show) {
         this.sideElement.setAttribute('data-passed', show ? 'true' : 'false');
     }
+    isPassedStampShown() { return this.sideElement.getAttribute('data-passed') === 'true'; } //the touch tooltip adds its text then
     //[BGA] the active player's avatar glows (Game.setActivePlayer)
     setActive(active) {
         this.sideElement.classList.toggle('active-top-bar-player', active);
@@ -2221,75 +2230,139 @@ LogHighlightHandler.TAP_HINT_STORAGE_KEY = 'nexo.logTapHintSeen';
 LogHighlightHandler.LOG_CLOSE_STABLE_FRAMES = 3;
 
 /**
- * [BGA] The scoreboard at the board's top centre shows what it counts, on the saved board: both players' largest areas stay as
- * they are (one each: the top-left of areas tied for largest), every other tower dims and every placement ring hides
- * (BoardHandler.showScoringTowers, Game.scss: .nexo-score-highlight). With towers drafted, the draft steps aside while it shows (PlaceTowers.hasDraftToHide,
+ * [BGA] The board's top edge shows what the scores count, on the saved board: three zones (getZones), the scoreboard (both
+ * players' largest areas) and each player's side (.top-bar-player: their avatar, reserve and the band up to the scoreboard; that
+ * player's area alone, the side mapped to its player by Game.getTopBarSide). The zone's areas stay as they are (one each: the
+ * top-left of areas tied for largest), every other tower dims and every placement ring hides (BoardHandler.showScoringTowers,
+ * Game.scss: .nexo-score-highlight). With towers drafted, the draft steps aside while it shows (PlaceTowers.hasDraftToHide,
  * html.nexo-saved-board-view: the board, the status bar's icons and the scoreboard as if nothing were drafted) and comes back
- * exactly as it was when it clears; "Confirm anyway?" closes. The highlighted towers hop once as it starts (the log rows' hop,
- * BoardHandler.hopScoringTowers; none with reduced motion), stopped at once if it clears mid-hop. The whole scoreboard does the same, wherever it is pointed or tapped.
- * A mouse or a pen (pointerType not 'touch') shows it as it enters the scoreboard (pointerenter) and clears it as it leaves
- * (pointerleave), so a click on the board always finds the draft back.
- * A touch never hovers: a tap (a click after a touch pointerdown, like LogHighlightHandler's) toggles it. A touch starting anywhere outside the scoreboard clears it at once: on the board's column
- * (#nexo-board-column: the board, the avatars and reserves on its edge) its click is swallowed, since the board on screen was
- * not the draft; anywhere else (the log) the tap goes through.
+ * exactly as it was when it clears; "Confirm anyway?" closes. The highlighted towers hop once as it starts and on every switch to
+ * another zone (the log rows' hop, BoardHandler.hopScoringTowers; none with reduced motion), stopped at once if it clears mid-hop.
+ * A mouse or a pen (pointerType not 'touch') shows a zone as it enters it (pointerenter) and switches as it moves into another:
+ * leaving a zone for another (pointerleave's relatedTarget) clears nothing, so the saved view never flickers; leaving for
+ * anywhere else clears it, so a click on the board always finds the draft back.
+ * A touch never hovers. A tap on a zone, of any length (a touch pointerdown then pointerup within TAP_MOVE_TOLERANCE, not a click,
+ * which a long hold may never send; no context menu there), toggles it, or switches to it from another. On a touch-only device a
+ * player's side also opens their touch tooltip under it (TooltipHandler.showTouchTooltip: their reserve's text, and the PASSED
+ * stamp's while it shows), which follows the highlight (switched with it, none for the scoreboard, closed with it). A touch
+ * starting outside every zone clears it all at once: on the tooltip, that is all; on the board's column (#nexo-board-column: the
+ * board and its top edge outside the zones) its click is swallowed too, since the board on screen was not the draft; anywhere
+ * else (the log) the tap goes through.
  * A confirmed turn clears it as its towers start to fly (BoardHandler.applyPlacements) and nothing shows until they have landed;
  * entering or leaving PlaceTowers clears it too (a new turn, a turn ended by its timer or a zombie), the draft back first.
- * Off for good once the game is over (disable: from EndGameScoringHandler, live or after a reload, and GameEnd): the end-game
- * display already shows every largest group, and nothing here touches its classes
+ * Once the game is over (disable: from EndGameScoringHandler, live or after a reload, and GameEnd) no highlight shows any more:
+ * the end-game display already shows every largest group, and nothing here touches its classes. A side's tap on a touch-only
+ * device still opens its touch tooltip alone (no highlight, no hop), closed the same ways
  */
 class ScoreHighlightHandler {
     constructor(game) {
         this.game = game;
-        this.listeners = null; //every listener of this handler, all removed at once by disable
-        this.shown = false;
-        this.lastPointerType = 'mouse'; //the last pointerdown's: a click after a touch is a tap
+        this.zones = [];
+        this.shown = null; //the zone whose highlight shows
+        this.tooltipZone = null; //the side whose touch tooltip is open (with its highlight, or alone once the game is over)
+        this.highlightOff = false; //the game is over (disable)
+        this.tapStart = null; //a touch on a zone, until it lifts
         this.swallowBoardClick = false; //a touch on the board's column cleared the highlight: its click does nothing else
-        this.scoreboardElement = document.querySelector('#nexo-top-bar .top-bar-scoreboard');
-        if (!this.scoreboardElement)
+        this.zones = this.getZones();
+        if (this.zones.length === 0)
             return;
-        this.listeners = new AbortController();
-        const signal = this.listeners.signal;
-        this.scoreboardElement.addEventListener('pointerenter', (event) => this.onPointerEnter(event), { signal, passive: true });
-        this.scoreboardElement.addEventListener('pointerleave', (event) => this.onPointerLeave(event), { signal, passive: true });
-        this.scoreboardElement.addEventListener('click', (event) => this.onClick(event), { signal });
-        document.addEventListener('pointerdown', (event) => this.onDocumentPointerDown(event), { signal, capture: true, passive: true });
-        document.addEventListener('click', (event) => this.onDocumentClick(event), { signal, capture: true }); //capture: before any listener on the board
+        for (const zone of this.zones) {
+            zone.element.addEventListener('pointerenter', (event) => this.onPointerEnter(event, zone), { passive: true });
+            zone.element.addEventListener('pointerleave', (event) => this.onPointerLeave(event), { passive: true });
+            zone.element.addEventListener('contextmenu', (event) => event.preventDefault()); //a long touch is a tap here: no browser menu
+        }
+        document.addEventListener('pointerdown', (event) => this.onDocumentPointerDown(event), { capture: true, passive: true });
+        document.addEventListener('pointerup', (event) => this.onDocumentPointerUp(event), { capture: true, passive: true });
+        document.addEventListener('pointercancel', () => { this.tapStart = null; }, { capture: true, passive: true }); //the browser took the touch over to scroll
+        document.addEventListener('click', (event) => this.onDocumentClick(event), { capture: true }); //capture: before any listener on the board
     }
-    //the game is over: the end-game display takes over, so the scoreboard shows nothing more, for good (live, or from setup after a reload)
+    //the scoreboard (both players) and each player's side (that player alone, whichever side Game.getTopBarSide put them on)
+    getZones() {
+        const playerIDs = Object.keys(this.game.players).map(Number);
+        const zones = [];
+        const scoreboard = document.querySelector('#nexo-top-bar .top-bar-scoreboard');
+        if (scoreboard)
+            zones.push({ key: 'scoreboard', element: scoreboard, playerIDs: playerIDs });
+        for (const side of ['left', 'right']) {
+            const sideElement = document.querySelector(`#nexo-top-bar .top-bar-player[data-side="${side}"]`);
+            const sidePlayerIDs = playerIDs.filter(player_id => this.game.getTopBarSide(player_id) === side);
+            if (sideElement && sidePlayerIDs.length > 0)
+                zones.push({ key: side, element: sideElement, playerIDs: sidePlayerIDs });
+        }
+        return zones;
+    }
+    getZoneAt(target) {
+        return (target instanceof Node) ? (this.zones.find(zone => zone.element.contains(target)) ?? null) : null;
+    }
+    isGameOver() { return this.highlightOff || this.game.isGameOver(); }
+    //the game is over: the end-game display takes over, so no highlight shows any more, for good (live, or from setup after a
+    //reload); a side's touch tooltip still opens on its own
     disable() {
         this.clear();
-        this.listeners?.abort();
-        this.listeners = null;
+        this.highlightOff = true;
     }
+    //the highlight and the touch tooltip, both gone
     clear() {
-        this.shown = false;
+        this.shown = null;
+        this.tooltipZone = null;
+        this.game.tooltipHandler?.hideTouchTooltip();
         this.game.boardHandler?.clearScoringTowers();
     }
-    onPointerEnter(event) {
+    onPointerEnter(event, zone) {
         if (event.pointerType === 'touch')
             return;
-        this.show();
+        this.show(zone);
     }
+    //into another zone: its pointerenter switches (this one comes first), so nothing clears in between
     onPointerLeave(event) {
-        if (event.pointerType === 'touch')
+        if (event.pointerType === 'touch' || this.getZoneAt(event.relatedTarget))
             return;
         this.clear();
-    }
-    onClick(event) {
-        if (this.lastPointerType !== 'touch')
-            return;
-        if (this.shown)
-            this.clear();
-        else
-            this.show();
     }
     onDocumentPointerDown(event) {
-        this.lastPointerType = event.pointerType || 'mouse';
         this.swallowBoardClick = false;
-        if (event.pointerType !== 'touch' || !this.shown || this.scoreboardElement.contains(event.target))
+        this.tapStart = null;
+        if (event.pointerType !== 'touch')
             return;
-        this.swallowBoardClick = !!event.target?.closest?.('#nexo-board-column');
+        const zone = this.getZoneAt(event.target);
+        if (zone) { //a tap starting on a zone: decided when it lifts (onDocumentPointerUp)
+            this.tapStart = { zone, pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+            return;
+        }
+        if (!this.shown && !this.tooltipZone)
+            return;
+        this.swallowBoardClick = !this.game.tooltipHandler?.isInTouchTooltip(event.target) && !!event.target?.closest?.('#nexo-board-column');
         this.clear();
+    }
+    //a tap on a zone, of any length: lifted where it started (a finger that moved is scrolling)
+    onDocumentPointerUp(event) {
+        const tapStart = this.tapStart;
+        this.tapStart = null;
+        if (!tapStart || event.pointerId !== tapStart.pointerId || Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y) > ScoreHighlightHandler.TAP_MOVE_TOLERANCE)
+            return;
+        this.onTap(tapStart.zone);
+    }
+    //the same zone again: everything off. Another zone: its highlight (a switch: no clear in between, so the saved view stays) and,
+    //for a side on a touch-only device, its touch tooltip; the scoreboard closes the tooltip. Once the game is over, a side's
+    //tooltip alone
+    onTap(zone) {
+        if ((this.shown ?? this.tooltipZone) === zone) {
+            this.clear();
+            return;
+        }
+        const gameOver = this.isGameOver();
+        if (!gameOver)
+            this.show(zone);
+        const isSide = zone.key !== 'scoreboard';
+        const withTooltip = isSide && !!this.game.tooltipHandler?.isTouchOnly() && (gameOver || this.shown === zone);
+        if (withTooltip) {
+            this.tooltipZone = zone;
+            this.game.tooltipHandler.showTouchTooltip(zone.playerIDs[0], zone.element);
+        }
+        else {
+            this.tooltipZone = null;
+            this.game.tooltipHandler?.hideTouchTooltip();
+        }
     }
     //the click of a touch that ended the highlight on the board's column: it only ended the highlight (no draft, no undo, no confirm)
     onDocumentClick(event) {
@@ -2301,48 +2374,175 @@ class ScoreHighlightHandler {
             event.stopImmediatePropagation();
         }
     }
-    show() {
-        if (this.game.isGameOver()) { //never expected: disable came first
+    //a zone's highlight, from nothing or switching from another zone: a new start either way, so its towers hop once
+    show(zone) {
+        if (this.isGameOver()) { //never expected: disable came first
             this.disable();
             return;
         }
-        if (this.shown || this.game.boardHandler.isApplyingPlacements())
+        if (this.shown === zone || this.game.boardHandler.isApplyingPlacements())
             return;
-        const playerIDs = Object.keys(this.game.players).map(Number); //both players' areas, always together
         const hideDraft = this.game.placeTowers?.hasDraftToHide() ?? false;
-        if (!this.game.boardHandler.showScoringTowers(playerIDs, hideDraft))
+        if (!this.game.boardHandler.showScoringTowers(zone.playerIDs, hideDraft))
             return;
-        this.shown = true;
-        this.game.boardHandler.hopScoringTowers(); //once per start: never again while it stays on
+        this.shown = zone;
+        this.game.boardHandler.hopScoringTowers(); //once per start or switch: never again while it stays on
         if (hideDraft)
             this.game.confirmPopover.close(); //a question about the draft, which is hidden: the confirm button asks again
     }
 }
+ScoreHighlightHandler.TAP_MOVE_TOLERANCE = 10; //px: a finger moving further is scrolling, not tapping
 
-//BGA's default tooltips (addTooltip) on the player boards. Tooltips only reach elements already on the page, with an id
+/**
+ * BGA's default tooltips (addTooltip) on the player boards. Tooltips only reach elements already on the page, with an id.
+ * [BGA] The reserve stacks and the PASSED stamp on the board's top edge lie in a player's zone of the scoring highlight
+ * (ScoreHighlightHandler), where a tap toggles it. A tap also fires a synthetic hover, which would open their BGA tooltip (heavy on
+ * a phone) over the board too, so on touch-only devices ((hover: none), TOUCH_ONLY_QUERY, swapped live when it changes) they get
+ * no BGA tooltip: the tap on that player's zone opens our own touch tooltip instead (showTouchTooltip), with the same text
+ * (getTouchTooltipHTML: the reserve's HTML kept current by updateReserveTooltip, the PASSED stamp's getPassedStampText while
+ * the stamp shows), in BGA's own tooltip classes, so it looks like the desktop tooltip. Desktop (a pointer that hovers) keeps
+ * BGA's tooltips
+ */
 class TooltipHandler {
     constructor(game) {
         this.game = game;
+        this.touchOnly = window.matchMedia(TooltipHandler.TOUCH_ONLY_QUERY).matches;
+        this.reserveTooltipHTML = {}; //each player's reserve text, kept current even while no BGA tooltip shows it
+        this.touchTooltip = null;
+        this.touchTooltipSide = null; //the open touch tooltip's player side, which it sits under
+        this.touchTooltipFrame = 0;
+        this.viewportChangeListener = () => this.scheduleTouchTooltipPlacement();
         this.addTooltipsToBoards();
+        window.matchMedia(TooltipHandler.TOUCH_ONLY_QUERY).addEventListener('change', (event) => this.syncTouchOnly(event.matches));
     }
+    isTouchOnly() { return this.touchOnly; }
     addTooltipsToBoards() {
         for (const player_id in this.game.players) {
             this.updateReserveTooltip(parseInt(player_id), this.game.players[player_id].getReserve());
-            this.game.bga.gameui.addTooltip('passed-stamp-' + player_id, _('No valid move on the last turn: passed automatically. Back in the game as soon as a move is possible.'), '', TooltipHandler.TOOLTIP_DELAY);
+            this.addTopEdgeTooltips(parseInt(player_id));
             //BGA's score: the largest group
             const scoreElement = document.getElementById('player_score_' + player_id);
             if (scoreElement)
                 this.game.bga.gameui.addTooltip(scoreElement.id, _('Score: the number of towers in your largest area of orthogonally connected towers'), '', TooltipHandler.TOOLTIP_DELAY);
         }
     }
+    //the one text of the PASSED stamp, BGA's tooltip on desktop and the touch tooltip alike
+    static getPassedStampText() { return _('No valid move on the last turn: passed automatically. Back in the game as soon as a move is possible.'); }
+    //the reserve and PASSED stamp BGA tooltips on the board's top edge, none on touch-only devices (the touch tooltip shows them there)
+    addTopEdgeTooltips(playerID) {
+        if (this.touchOnly)
+            return;
+        this.game.bga.gameui.addTooltipHtml('reserve-stacks-' + playerID, this.reserveTooltipHTML[playerID] ?? '', TooltipHandler.TOOLTIP_DELAY);
+        this.game.bga.gameui.addTooltip('passed-stamp-' + playerID, TooltipHandler.getPassedStampText(), '', TooltipHandler.TOOLTIP_DELAY);
+    }
+    //the device can now hover, or no longer can: BGA's tooltips or the touch tooltip on the board's top edge, whichever fits
+    syncTouchOnly(touchOnly) {
+        if (touchOnly === this.touchOnly)
+            return;
+        this.touchOnly = touchOnly;
+        this.hideTouchTooltip();
+        for (const player_id in this.game.players) {
+            if (touchOnly) {
+                this.game.bga.gameui.removeTooltip('reserve-stacks-' + player_id);
+                this.game.bga.gameui.removeTooltip('passed-stamp-' + player_id);
+            }
+            else
+                this.addTopEdgeTooltips(parseInt(player_id));
+        }
+    }
     //the reserve stacks: the exact number of discs left, kept current by PlayerHandler on every change (adding a tooltip to the
-    //same id again replaces it, like Riviera's updateDieTooltip)
+    //same id again replaces it, like Riviera's updateDieTooltip). The touch tooltip reads the same HTML
     updateReserveTooltip(playerID, reserve) {
         const countText = (reserve === 1) ? _('1 disc left') : _('${count} discs left').replace('${count}', reserve.toString());
-        this.game.bga.gameui.addTooltipHtml('reserve-stacks-' + playerID, `<b>${countText}</b><br>${_('Discs in reserve. Discs of a replaced tower come back here.')}`, TooltipHandler.TOOLTIP_DELAY);
+        this.reserveTooltipHTML[playerID] = `<b>${countText}</b><br>${_('Discs in reserve. Discs of a replaced tower come back here.')}`;
+        if (!this.touchOnly)
+            this.game.bga.gameui.addTooltipHtml('reserve-stacks-' + playerID, this.reserveTooltipHTML[playerID], TooltipHandler.TOOLTIP_DELAY);
+        if (this.touchTooltip?.playerID === playerID)
+            this.fillTouchTooltip(); //never expected (a reserve changes with a turn, which closes it), but never stale
+    }
+    //[BGA] the touch tooltip's text: the reserve's, then the PASSED stamp's while that stamp shows (the desktop's two tooltips, in one)
+    getTouchTooltipHTML(playerID) {
+        const passedHTML = this.game.players[playerID]?.isPassedStampShown() ? `<div class="touch-tooltip-passed">${TooltipHandler.getPassedStampText()}</div>` : '';
+        return (this.reserveTooltipHTML[playerID] ?? '') + passedHTML;
+    }
+    /**
+     * [BGA] The touch tooltip of a player's zone (ScoreHighlightHandler, touch-only devices): one at a time, in <body>, position fixed,
+     * outside BGA's mobile scaling (real screen px, like BGA's own tooltips), in BGA's tooltip classes (dijitTooltip,
+     * dijitTooltipBelow, dijitTooltipConnector, dijitTooltipContainer), so it takes BGA's look, dark mode included. Always just
+     * under that player's side of the board's top edge (sideElement), its arrow pointing up at the centre of their reserve,
+     * shifted sideways only to stay inside the board's width (the arrow staying on the reserve); placed again on scroll and resize
+     */
+    showTouchTooltip(playerID, sideElement) {
+        this.hideTouchTooltip();
+        const element = document.createElement('div');
+        element.className = 'nexo-touch-tooltip dijitTooltip dijitTooltipBelow';
+        element.setAttribute('role', 'tooltip');
+        element.innerHTML = '<div class="dijitTooltipConnector"></div><div class="dijitTooltipContainer dijitTooltipContents"></div>';
+        element.style.visibility = 'hidden'; //measured once filled, then shown in place
+        document.body.appendChild(element);
+        this.touchTooltip = { element, playerID };
+        this.touchTooltipSide = sideElement;
+        this.fillTouchTooltip();
+        this.placeTouchTooltip();
+        element.style.visibility = '';
+        window.addEventListener('scroll', this.viewportChangeListener, true); //capture: any scrolling ancestor, not only the page
+        window.addEventListener('resize', this.viewportChangeListener);
+    }
+    hideTouchTooltip() {
+        if (!this.touchTooltip)
+            return;
+        if (this.touchTooltipFrame) {
+            cancelAnimationFrame(this.touchTooltipFrame);
+            this.touchTooltipFrame = 0;
+        }
+        window.removeEventListener('scroll', this.viewportChangeListener, true);
+        window.removeEventListener('resize', this.viewportChangeListener);
+        this.touchTooltip.element.remove();
+        this.touchTooltip = null;
+        this.touchTooltipSide = null;
+    }
+    isTouchTooltipOpen() { return !!this.touchTooltip; }
+    isInTouchTooltip(target) { return !!this.touchTooltip && target instanceof Node && this.touchTooltip.element.contains(target); }
+    fillTouchTooltip() {
+        if (!this.touchTooltip)
+            return;
+        this.touchTooltip.element.querySelector('.dijitTooltipContainer').innerHTML = this.getTouchTooltipHTML(this.touchTooltip.playerID);
+    }
+    scheduleTouchTooltipPlacement() {
+        if (!this.touchTooltip || this.touchTooltipFrame)
+            return;
+        this.touchTooltipFrame = requestAnimationFrame(() => {
+            this.touchTooltipFrame = 0;
+            this.placeTouchTooltip();
+        });
+    }
+    //its top on the side's bottom edge, its arrow over the reserve's centre, shifted sideways only to stay inside the board's width
+    placeTouchTooltip() {
+        const element = this.touchTooltip?.element;
+        const side = this.touchTooltipSide;
+        const board = document.getElementById('nexo-board');
+        if (!element || !side || !board)
+            return;
+        const sideRect = side.getBoundingClientRect();
+        const anchorRect = (side.querySelector('.reserve-stacks') ?? side).getBoundingClientRect();
+        const boardRect = board.getBoundingClientRect();
+        const width = element.getBoundingClientRect().width;
+        const anchorX = anchorRect.left + anchorRect.width / 2;
+        const minLeft = boardRect.left + TooltipHandler.TOUCH_TOOLTIP_EDGE_MARGIN;
+        const maxLeft = Math.max(minLeft, boardRect.right - TooltipHandler.TOUCH_TOOLTIP_EDGE_MARGIN - width);
+        const left = Math.min(maxLeft, Math.max(minLeft, anchorX - width / 2));
+        element.style.left = `${left}px`;
+        element.style.top = `${sideRect.bottom}px`;
+        const connector = element.querySelector('.dijitTooltipConnector');
+        const connectorWidth = connector.getBoundingClientRect().width;
+        const arrowLeft = Math.min(width - TooltipHandler.TOUCH_TOOLTIP_ARROW_MARGIN - connectorWidth, Math.max(TooltipHandler.TOUCH_TOOLTIP_ARROW_MARGIN, anchorX - left - connectorWidth / 2));
+        connector.style.left = `${arrowLeft}px`;
     }
 }
 TooltipHandler.TOOLTIP_DELAY = 400;
+TooltipHandler.TOUCH_ONLY_QUERY = '(hover: none)';
+TooltipHandler.TOUCH_TOOLTIP_EDGE_MARGIN = 6; //screen px kept between the touch tooltip and the board's left and right edges
+TooltipHandler.TOUCH_TOOLTIP_ARROW_MARGIN = 8; //screen px kept between its arrow and its own corners
 
 //the end of the game: each player's largest group(s) glow on the board (BoardHandler.highlightLargestGroups) and the scores
 //are set to their final values. Live from EndScore's displayEndGameScoring, or from gamedatas after a reload
