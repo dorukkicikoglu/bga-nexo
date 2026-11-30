@@ -1147,10 +1147,17 @@ html.nexo-saved-board-view #nexo-top-bar .top-bar-score-preview {
   left: calc(var(--top-bar-cell) * 0.1575);
   right: calc(var(--top-bar-cell) * 0.1575);
   height: calc(var(--top-bar-cell) * 0.68);
-  --top-bar-stack-cell: min(calc(var(--top-bar-cell) * 0.273), calc((50cqw - var(--top-bar-cell) * 0.7225 - 4px) / 5));
+  --top-bar-stack-scale: 1.05;
+  --reserve-stack-gap: 1px;
+  --top-bar-stack-cell: min(calc(var(--top-bar-cell) * 0.26 * var(--top-bar-stack-scale)), calc((50cqw - var(--top-bar-cell) * 0.7225 - 4 * var(--reserve-stack-gap)) / 5));
   --top-bar-row-top: calc(var(--top-bar-avatar) * 0.05);
   --top-bar-stacks-bottom: calc(var(--top-bar-row-top) + var(--top-bar-avatar) / 2 + min(calc(var(--top-bar-cell) * 0.26), calc((50cqw - var(--top-bar-cell) * 0.7225 - 4px) / 5)) * 0.5655);
-  --top-bar-reserve-end: calc(var(--top-bar-avatar) * 0.775 + var(--top-bar-cell) * 0.08 + var(--top-bar-stack-cell) * 5 + 4px);
+  --top-bar-reserve-end: calc(var(--top-bar-avatar) * 0.775 + var(--top-bar-cell) * 0.08 + var(--top-bar-stack-cell) * 5 + 4 * var(--reserve-stack-gap));
+}
+
+.mobile_version #nexo-top-bar {
+  --top-bar-stack-scale: 1.26;
+  --reserve-stack-gap: 1.2px;
 }
 
 .top-bar-scoreboard {
@@ -1334,7 +1341,7 @@ html.nexo-saved-board-view #nexo-top-bar .top-bar-score-preview {
 }
 .top-bar-player .reserve-stacks {
   display: flex;
-  gap: 1px;
+  gap: var(--reserve-stack-gap);
 }
 .top-bar-player .nexo-tower.reserve-stack {
   --cell-size: var(--top-bar-stack-cell);
@@ -1712,3 +1719,5 @@ body .passed-banner.passed-banner-flying .passed-banner-name {
 .dijitTooltipLeft, .dijitTooltipRight {
   max-width: calc(100vw - 30px);
 }
+
+/*# sourceMappingURL=nexo.css.map */

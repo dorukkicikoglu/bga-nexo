@@ -390,6 +390,9 @@ $top-bar-stack-cell-ratio: 0.26; //a reserve stack's --cell-size before $top-bar
 //avatar: their bottom edge stays where a centred stack of the base size ends, their inner end where it was (the gap to the avatar
 //unchanged). Narrower boards still shrink them to what fits in half the bar (container query)
 $top-bar-stack-scale: 1.05;
+//[BGA] BGA's mobile layout (.mobile_version) only: the stacks (discs and empty slots) and the gap between two stacks this much
+//larger again (2026-11-30), grown up and away from the avatar like $top-bar-stack-scale
+$top-bar-stack-mobile-scale: 1.2;
 //the band over the grid: as tall as the avatar's part inside the board, which is taller than the stacks
 $board-top-band-ratio: $top-bar-avatar-ratio * (1 - $top-bar-avatar-outside-y) + 0.015;
 $top-bar-passed-stamp-font-ratio: 0.11; //the PASSED stamp's font size (11px on a 100px spot)
@@ -1152,14 +1155,20 @@ html.nexo-saved-board-view{
     top: calc(var(--top-bar-cell) * #{$top-bar-avatar-ratio * $top-bar-avatar-outside-y}); left: calc(var(--top-bar-cell) * #{$top-bar-avatar-ratio * $top-bar-avatar-outside-x}); right: calc(var(--top-bar-cell) * #{$top-bar-avatar-ratio * $top-bar-avatar-outside-x});
     height: calc(var(--top-bar-cell) * #{$board-top-band-ratio});
     //a reserve stack's --cell-size (below), and where the reserves end from the bar's edges (the scoreboard starts there). Its 50cqw
-    //is the bar's (a token until used: resolved on the stacks and the scoreboard, whose nearest container is the bar)
-    --top-bar-stack-cell: min(calc(var(--top-bar-cell) * #{$top-bar-stack-cell-ratio * $top-bar-stack-scale}), calc((50cqw - var(--top-bar-cell) * #{$top-bar-center-gap-ratio * 0.5 + $top-bar-avatar-ratio * (1 - $top-bar-avatar-outside-x) + $top-bar-stack-gap-ratio} - #{4 * $reserve-stack-gap}) / 5));
+    //is the bar's (a token until used: resolved on the stacks and the scoreboard, whose nearest container is the bar). The scale
+    //and the gap between two stacks are custom properties so BGA's mobile layout can enlarge both (below)
+    --top-bar-stack-scale: #{$top-bar-stack-scale};
+    --reserve-stack-gap: #{$reserve-stack-gap};
+    --top-bar-stack-cell: min(calc(var(--top-bar-cell) * #{$top-bar-stack-cell-ratio} * var(--top-bar-stack-scale)), calc((50cqw - var(--top-bar-cell) * #{$top-bar-center-gap-ratio * 0.5 + $top-bar-avatar-ratio * (1 - $top-bar-avatar-outside-x) + $top-bar-stack-gap-ratio} - 4 * var(--reserve-stack-gap)) / 5));
     --top-bar-row-top: calc(var(--top-bar-avatar) * #{$top-bar-row-drop - $top-bar-avatar-outside-y}); //the scores' row: the avatar's box, lowered
     //the stacks' bottom edge, from the bar's top: where a stack of the base size centred on that row ends (the same formula as
     //--top-bar-stack-cell without $top-bar-stack-scale), so the bigger stacks grow upwards only
     --top-bar-stacks-bottom: calc(var(--top-bar-row-top) + var(--top-bar-avatar) / 2 + min(calc(var(--top-bar-cell) * #{$top-bar-stack-cell-ratio}), calc((50cqw - var(--top-bar-cell) * #{$top-bar-center-gap-ratio * 0.5 + $top-bar-avatar-ratio * (1 - $top-bar-avatar-outside-x) + $top-bar-stack-gap-ratio} - #{4 * $reserve-stack-gap}) / 5)) * #{0.5 * $reserve-stack-height-ratio});
-    --top-bar-reserve-end: calc(var(--top-bar-avatar) * #{1 - $top-bar-avatar-outside-x} + var(--top-bar-cell) * #{$top-bar-stack-gap-ratio} + var(--top-bar-stack-cell) * 5 + #{4 * $reserve-stack-gap});
+    --top-bar-reserve-end: calc(var(--top-bar-avatar) * #{1 - $top-bar-avatar-outside-x} + var(--top-bar-cell) * #{$top-bar-stack-gap-ratio} + var(--top-bar-stack-cell) * 5 + 4 * var(--reserve-stack-gap));
 }
+//[BGA] BGA's mobile layout: the stacks and the gap between them $top-bar-stack-mobile-scale larger. --top-bar-stacks-bottom keeps
+//the base size, so they grow upwards from the same bottom edge, the gap to the avatar unchanged
+.mobile_version #nexo-top-bar{ --top-bar-stack-scale: #{$top-bar-stack-scale * $top-bar-stack-mobile-scale}; --reserve-stack-gap: #{$reserve-stack-gap * $top-bar-stack-mobile-scale}; }
 //[BGA] the scoreboard (PlayerHandler.createScore, setScore): between the reserves, on the stacks' row (the avatar's box, lowered).
 //A flex row centred across (align-items: center): the two numbers share the width equally (flex: 1 1 0) with the line between
 //them, in a box as far from each edge, so the line sits in the exact centre whatever the numbers; the left number is
@@ -1242,7 +1251,7 @@ html.nexo-saved-board-view{
     //the reserve (PlayerHandler): the stacks side by side, each a tower box with its own size and disc thickness, its discs
     //bottom first. Every stack shows a faint outline where its bottom disc goes, so an empty one keeps its place. Its size: a
     //share of the spot, or what fits in half the board beside the avatar, whichever is smaller
-    .reserve-stacks{ display: flex; gap: $reserve-stack-gap; }
+    .reserve-stacks{ display: flex; gap: var(--reserve-stack-gap); }
     .nexo-tower.reserve-stack{
         --cell-size: var(--top-bar-stack-cell);
         --disc-thickness: calc(var(--cell-size) * #{$reserve-stack-disc-thickness-ratio});

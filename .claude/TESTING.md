@@ -864,3 +864,13 @@ Deploy `modules/js/Game.js` and `nexo.css`. No server change. Check on desktop (
 - [ ] Edges: draft at the board's left edge, right edge and bottom row; the grown button is never cut off by the board, and it sits over the confirm button's ring while held.
 - [ ] Reduced motion (OS setting): no growth and no pulse, the fill still shows and a full hold still undoes everything.
 - [ ] While the turn is on its way (after Confirm), the greyed undo button does nothing on a hold.
+
+## After M1: bigger reserve stacks on mobile
+
+Deploy `nexo.css`. No server or TS change. Check on a phone (BGA's mobile layout), as red and as black, then on desktop.
+
+- [ ] Phone: both players' reserve stacks (the discs and the dashed outlines of empty stacks) are 20% larger than before, the gap between two stacks too. Their bottom edge and the gap between each avatar and its first stack are unchanged: they grow upwards and towards the centre.
+- [ ] Phone: the stacks stay inside the board's top band (nothing above the board's top edge, nothing over the avatars or the top row's spots, rings and towers).
+- [ ] Phone: the score numbers are the same size and in the same place; with two-digit scores and two-digit "would be" previews (`debug_fillBoard`), nothing touches the stacks.
+- [ ] Phone: the PASSED stamp is centred on the stacks (`gameui.debug_passAnim(2)`), and discs fly off and back onto the stacks exactly.
+- [ ] Desktop: the stacks look exactly as before.
