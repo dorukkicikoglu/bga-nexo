@@ -25,17 +25,10 @@ type PopoverPlacement = 'below' | 'above';
  * confirms), Escape, and by PlaceTowers on any draft change, on sending the turn and on leaving the state. One at a time.
  * The anchor gap and the edge margin come from Game.scss (--confirm-popover-anchor-gap, --confirm-popover-edge-margin)
  *
- * [BGA] Every rect is read through getScreenRect(): WebKit (Safari, and every browser on iOS) still runs CSS zoom's legacy
- * model, where getBoundingClientRect() of an element under a zoomed ancestor (BGA's mobile scaling, zoom on #page-content)
- * comes back divided by that zoom instead of in screen px, so the card was placed about 1 / zoom too far right and down and
- * clamped into the screen's bottom-right corner (WebKit bugs 77998, 185034). Chrome 128+ and Firefox return screen px.
- * Whether the position and the size are divided is tested once, separately (getZoomRectModel())
+ * [BGA] Every rect is read through Game.getScreenRect(): under BGA's mobile zoom, WebKit's getBoundingClientRect() put the card
+ * about 1 / zoom too far right and down, clamped into the screen's bottom-right corner (see Game.getScreenRect)
  */
-type ZoomRectModel = { positionDivided: boolean; sizeDivided: boolean; };
-
 export class ConfirmPopover {
-    private static zoomRectModel: ZoomRectModel | null = null;
-
     private popoverElement: HTMLDivElement | null = null;
     private onConfirm: (() => void) | null = null;
     private repositionFrame: number = 0;
@@ -170,9 +163,9 @@ export class ConfirmPopover {
         const margin = parseFloat(popoverStyle.getPropertyValue('--confirm-popover-edge-margin')) || 0;
 
         //everything below in screen px; the card's own left and top are in its own px, so a zoom on body or html divides them back
-        const popoverZoom = ConfirmPopover.getEffectiveZoom(this.popoverElement);
-        const anchorRect = ConfirmPopover.getScreenRect(anchor);
-        const popoverRect = ConfirmPopover.getScreenRect(this.popoverElement);
+        const popoverZoom = Game.getEffectiveZoom(this.popoverElement);
+        const anchorRect = Game.getScreenRect(anchor);
+        const popoverRect = Game.getScreenRect(this.popoverElement);
         const width = popoverRect.width;
         const height = popoverRect.height;
         const viewportWidth = document.documentElement.clientWidth; //leaves out a vertical scrollbar, which innerWidth counts
@@ -189,7 +182,7 @@ export class ConfirmPopover {
         let minLeft = margin;
         let maxLeft = viewportWidth - margin - width;
         const gameArea = this.game.bga.gameArea.getElement();
-        const gameAreaRect = gameArea ? ConfirmPopover.getScreenRect(gameArea) : null;
+        const gameAreaRect = gameArea ? Game.getScreenRect(gameArea) : null;
         if(gameAreaRect){
             const areaMinLeft = Math.max(minLeft, gameAreaRect.left + margin);
             const areaMaxLeft = Math.min(maxLeft, gameAreaRect.right - margin - width);
@@ -212,69 +205,6 @@ export class ConfirmPopover {
         const topBar = document.getElementById('topbar');
         if(!topBar || getComputedStyle(topBar).position !== 'fixed')
             return margin;
-        return Math.max(margin, ConfirmPopover.getScreenRect(topBar).bottom + margin);
-    }
-
-    //an element's rect in screen px, whichever zoom model the engine runs: in the legacy one (WebKit) the rect is multiplied back
-    //by the element's effective zoom, its position and its size each only if the engine divides them
-    private static getScreenRect(element: Element): DOMRect {
-        const rect = element.getBoundingClientRect();
-        const model = ConfirmPopover.getZoomRectModel();
-        if(!model.positionDivided && !model.sizeDivided)
-            return rect;
-
-        const zoom = ConfirmPopover.getEffectiveZoom(element);
-        const positionScale = model.positionDivided ? zoom : 1;
-        const sizeScale = model.sizeDivided ? zoom : 1;
-        return new DOMRect(rect.left * positionScale, rect.top * positionScale, rect.width * sizeScale, rect.height * sizeScale);
-    }
-
-    //the product of the zoom of the element and of every ancestor up to <html> (1 where there is none)
-    private static getEffectiveZoom(element: Element): number {
-        let zoom = 1;
-        for(let node: Element | null = element; node; node = node.parentElement){
-            const value = getComputedStyle(node).getPropertyValue('zoom').trim();
-            const factor = parseFloat(value) / (value.endsWith('%') ? 100 : 1);
-            if(factor > 0)
-                zoom *= factor;
-        }
-        return zoom;
-    }
-
-    //tested once: a 10px box 10px from its parent's left edge, inside a zoom: 2 box, against the same box with no zoom, both in
-    //one host. A screen-px engine measures the zoomed one twice as far and twice as wide; the legacy model measures it the same
-    //as the plain one, for its offset and, where it divides sizes too, its width. Comparing the two (never a fixed number) keeps
-    //the test right under a zoom on body or html. No zoom support (an older Firefox): nothing to correct
-    private static getZoomRectModel(): ZoomRectModel {
-        if(ConfirmPopover.zoomRectModel)
-            return ConfirmPopover.zoomRectModel;
-        if(typeof CSS === 'undefined' || !CSS.supports?.('zoom', '2'))
-            return ConfirmPopover.zoomRectModel = { positionDivided: false, sizeDivided: false };
-
-        const boxStyle = 'position: absolute; left: 10px; top: 0px; width: 10px; height: 1px;';
-        const host = document.createElement('div');
-        host.style.cssText = 'position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; visibility: hidden; pointer-events: none;';
-        const plainBox = document.createElement('div');
-        plainBox.style.cssText = boxStyle;
-        const zoomed = document.createElement('div');
-        zoomed.style.cssText = 'position: absolute; left: 0px; top: 0px; zoom: 2;';
-        const zoomedBox = document.createElement('div');
-        zoomedBox.style.cssText = boxStyle;
-        zoomed.appendChild(zoomedBox);
-        host.append(plainBox, zoomed);
-        document.body.appendChild(host);
-
-        const hostRect = host.getBoundingClientRect();
-        const plainRect = plainBox.getBoundingClientRect();
-        const zoomedRect = zoomed.getBoundingClientRect();
-        const zoomedBoxRect = zoomedBox.getBoundingClientRect();
-        host.remove();
-
-        const isDivided = (zoomedValue: number, plainValue: number): boolean => plainValue > 0 && zoomedValue / plainValue < 1.5; //1 legacy, 2 screen px
-        ConfirmPopover.zoomRectModel = {
-            positionDivided: isDivided(zoomedBoxRect.left - zoomedRect.left, plainRect.left - hostRect.left),
-            sizeDivided: isDivided(zoomedBoxRect.width, plainRect.width),
-        };
-        return ConfirmPopover.zoomRectModel;
+        return Math.max(margin, Game.getScreenRect(topBar).bottom + margin);
     }
 }

@@ -45,6 +45,9 @@ type TopBarSide = 'left' | 'right';
 //what the board's spot size was last computed from (BoardHandler.fitToViewport): the room, in the board's own px, the board's
 //span and what the column adds to it across and down (the avatars outside the board, the board's top band), in spots
 type FitRoom = { width: number; height: number; boardSize: number; extraX: number; extraY: number; };
+//[BGA] the room for the board on BGA's mobile layout held upright (BoardHandler.updateRoomSnapshot), taken with the page at its
+//top while the page settles: the window's width it was taken at, the column's top on the page and the window's height, screen px
+type RoomSnapshot = { width: number; columnTop: number; roomHeight: number; };
 
 //[BGA] where a disc sits, which alone decides its look (BoardHandler.getDiscLook): a board spot (board towers, drafted towers,
 //log tower icons: x, y), a player's reserve stack on the board's top edge (x: its index) or a status bar icon (x: its index); level, 0 for the

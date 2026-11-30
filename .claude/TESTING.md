@@ -921,3 +921,18 @@ Deploy `modules/js/Game.js` and `nexo.css`. No server change.
 - [ ] There, discs fly from and back to the stacks as usual; the PASSED stamp sits over the stacks.
 - [ ] Any current browser, with the fallback forced from the console (`window[0].document.documentElement.classList.add('nexo-no-container-units')`): the top bar, the stacks, the counts, the scores and the log rows look exactly as before (remove the class: nothing changes either).
 - [ ] Any current browser, without forcing it: `window[0].document.documentElement.classList.contains('nexo-no-container-units')` is `false`, and everything looks exactly as before.
+
+## After M1: board fits a short phone's height
+
+Deploy `modules/js/Game.js` and `nexo.css`. No server change. Check on an iPhone (Safari) and in a phone emulator (Chrome DevTools device mode, BGA's mobile layout).
+
+- [ ] Short phone, portrait (iPhone 6/7/8 Plus, 414 x 736; or 414 x 622 in the emulator): at the page's top the whole board shows down to its bottom row, about 10px above the screen's bottom (Safari's toolbars showing), without scrolling.
+- [ ] Tall phone, portrait (390 x 844): the board is as wide as before.
+- [ ] Something very tall above the board when the page settles (in the emulator: `window[0].document.getElementById('page-title').style.paddingBottom = '400px'`, then rotate to landscape and back, which opens a settle window): the board is at most 20% smaller than its full width and the page scrolls. Without the rotation, the same padding only moves the board down.
+- [ ] Mid-game, BGA's red "tables waiting" button appearing and disappearing in the status bar, or the title wrapping: the board never changes size (it may move down and back).
+- [ ] Scrolling down and up, Safari's toolbars collapsing and showing: the board never changes size.
+- [ ] Reload while scrolled down (the browser restores the position): the board keeps its full width until you scroll back to the top, then fits once.
+- [ ] Rotating to landscape and back: it refits each time, the whole board showing in portrait.
+- [ ] "Confirm anyway?" still opens under the confirm button.
+- [ ] Desktop: the board sizes exactly as before.
+

@@ -55,6 +55,7 @@ export class BackgroundHandler{
     private appliedOffset = -1; //the --nexo-parallax last written on the layers (-1: none yet), so a frame that changes nothing writes nothing
     private stableWidth = 0; //the window's size at the last real resize (onResize)
     private stableHeight = 0;
+    private lastRealResizeAt = -Infinity; //performance.now() of the last real resize (onResize), never an address bar's
     private redDiscElement: HTMLDivElement;
     private redDiscMeasurements: RedDiscMeasurements = { buttons: 0, header: 0, start: null }; //the latest measured
     private appliedRedDiscKey = ''; //the values set on body, as a string to compare
@@ -112,6 +113,12 @@ export class BackgroundHandler{
         return this.stableHeight;
     }
 
+    //when the window last really changed size (a new width, a rotation, the height by more than an address bar), in
+    //performance.now() time; -Infinity before any. BoardHandler opens a settle window for the board's mobile fit then
+    public getLastRealResizeAt(): number {
+        return this.lastRealResizeAt;
+    }
+
     //a real resize (the width changed, a rotation, or the height by more than an address bar) measures everything again and
     //applies it at once: the layout moves then anyway. An address bar showing or hiding changes nothing
     private onResize(): void {
@@ -122,6 +129,7 @@ export class BackgroundHandler{
 
         this.stableWidth = width;
         this.stableHeight = height;
+        this.lastRealResizeAt = performance.now();
         this.readParallaxSettings();
         this.refreshRedDiscPath(true);
         this.scheduleUpdate();

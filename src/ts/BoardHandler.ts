@@ -65,6 +65,12 @@ export class BoardHandler {
     //that room soon after, with no window resize between, is the board answering its own shrink (a scrollbar going away), so it doesn't
     private lastShrink: { at: number; roomBefore: FitRoom; } | null = null;
     private lastWindowResizeAt: number = 0;
+    //[BGA] BGA's mobile layout held upright: the room for the board (computeMobileCellSize), taken with the page at its top within a
+    //settle window (updateRoomSnapshot); a window that passed while the page was scrolled leaves it pending until the page's top
+    private readonly setupAt: number = performance.now();
+    private roomSnapshot: RoomSnapshot | null = null;
+    private snapshotPending: boolean = false;
+    private readonly snapshotScrollListener = (): void => { if(window.scrollY <= 1) this.requestFit(); };
     private contentsCenterX: number | null = null; //the middle of the towers' and legal spots' bounding box, in spots, once centred
     private contentsCenterY: number | null = null;
     //[BGA] while my draft has towers, the centre is frozen where it was when the first one was drafted (centerContents), until
@@ -234,8 +240,9 @@ export class BoardHandler {
      * since the last time (or the board no longer fits across), so a few px of jitter can never make it flip between two sizes;
      * and right after a shrink, it never grows straight back into the room it shrank from unless the window was resized (a
      * board whose own size made a scrollbar come and go would otherwise flip between two sizes forever).
-     * [BGA] BGA's mobile layout (body.mobile_version) takes its spot size from computeMobileCellSize instead, never from the
-     * column's top, so a panel above the board moves it down rather than shrinking it; everything else here is shared
+     * [BGA] BGA's mobile layout (body.mobile_version) takes its spot size from computeMobileCellSize instead: held upright, the
+     * column's top is only measured while the page settles, so a panel shown above the board later moves it down rather than
+     * shrinking it; everything else here is shared
      */
     public fitToViewport(): void {
         const container = this.getContainerElement();
@@ -265,13 +272,16 @@ export class BoardHandler {
         const currentCellSize = parseFloat(this.boardElement.style.getPropertyValue('--cell-size'));
         let cellSize: number;
         if(document.body.classList.contains('mobile_version')){
-            //[BGA] mobile: its room never follows what is above the column (computeMobileCellSize), so nothing the board does moves
-            //it and the desktop's jitter guards have nothing to guard; dropped, so a switch back to desktop computes afresh
+            //[BGA] mobile: its room never follows the board's own size (computeMobileCellSize: the room snapshot, the window), so
+            //nothing the board does moves it and the desktop's jitter guards have nothing to guard; dropped, so a switch back to
+            //desktop computes afresh
             cellSize = this.computeMobileCellSize(maxWidth, extra, zoom, borders);
             this.fittedRoom = null;
             this.lastShrink = null;
         }
         else{
+            this.roomSnapshot = null; //BGA's mobile layout measures afresh when it comes back (a real resize opens a settle window)
+            this.setSnapshotPending(false);
             const columnTop = (this.columnElement ?? this.boardElement).getBoundingClientRect().top + window.scrollY; //on the page, in screen px
             const maxHeight = (window.innerHeight - columnTop - Game.BOARD_VIEWPORT_MARGIN) / zoom - borders;
             const fitted = this.fittedRoom;
@@ -316,19 +326,29 @@ export class BoardHandler {
     }
 
     /**
-     * [BGA] The board's spot size in BGA's mobile layout, from room that nothing shown above the board can take (BGA's "ran out of
-     * time" panel, tall player panels used to shrink it to MIN_BOARD_CELL_SIZE): such a panel moves the board down and the page
-     * scrolls. Portrait (the window no wider than tall): the container's width alone. Landscape: the window's height minus only the
-     * fixed part above the board (BGA's top bar, the status bar's reserved height and the gap under it, Game.scss's
-     * --status-bar-reserved-height and --above-board-gap on the container, screen px) and BOARD_VIEWPORT_MARGIN, never wider than
-     * the container. The height is the window's stable one (BackgroundHandler.getStableViewportHeight), so an address bar showing
-     * or hiding never resizes the board. maxWidth and borders in the board's own px, zoom BGA's measured scaling; extra the
-     * column's spans (readColumnExtraSpans). None of it follows the board's size, so it needs no jitter guard
+     * [BGA] The board's spot size in BGA's mobile layout. Portrait (the window no wider than tall): the container's width, limited
+     * by the height so the whole column shows under what is above it with the page at its top (the room snapshot,
+     * updateRoomSnapshot), but never under MOBILE_HEIGHT_FIT_MIN_SHARE of the width fit: past that the page scrolls. What is above
+     * the board is only measured while the page settles (BOARD_FIT_SETTLE_WINDOW after setup, BOARD_FIT_RESIZE_SETTLE_WINDOW after a
+     * real resize), so anything shown above it later (BGA's "ran out of time" panel, the red tables button wrapping the status
+     * bar) moves the board without resizing it. Any value that can't be trusted (getMobileZoom, the snapshot's guards) gives the
+     * width fit alone. Landscape: the window's height minus only the fixed part above the board (BGA's top bar, the status bar's
+     * reserved height and the gap under it, Game.scss's --status-bar-reserved-height and --above-board-gap on the container,
+     * screen px) and BOARD_VIEWPORT_MARGIN, never wider than the container; the height is the window's stable one
+     * (BackgroundHandler.getStableViewportHeight), so an address bar showing or hiding never resizes the board. maxWidth and
+     * borders in the board's own px, rectZoom the container's measured zoom (only a fallback: WebKit's zoom bug, Game.getScreenRect);
+     * extra the column's spans (readColumnExtraSpans). None of it follows the board's size, so it needs no jitter guard
      */
-    private computeMobileCellSize(maxWidth: number, extra: { x: number; y: number; }, zoom: number, borders: number): number {
+    private computeMobileCellSize(maxWidth: number, extra: { x: number; y: number; }, rectZoom: number, borders: number): number {
         const widthFit = maxWidth / (this.boardSize + extra.x);
-        if(window.innerWidth <= window.innerHeight)
-            return Math.max(Game.MIN_BOARD_CELL_SIZE, Math.floor(widthFit));
+        const zoom = this.getMobileZoom();
+        if(window.innerWidth <= window.innerHeight){
+            const heightFit = this.getPortraitHeightFit(zoom, extra, borders);
+            if(heightFit === null)
+                return Math.max(Game.MIN_BOARD_CELL_SIZE, Math.floor(widthFit)); //the width alone, as before the height limit
+            const floor = Math.max(Game.MIN_BOARD_CELL_SIZE, Game.MOBILE_HEIGHT_FIT_MIN_SHARE * widthFit);
+            return Math.max(Game.MIN_BOARD_CELL_SIZE, Math.floor(Math.min(widthFit, Math.max(heightFit, floor))));
+        }
 
         const container = this.getContainerElement();
         const containerStyle = container ? getComputedStyle(container) : null;
@@ -337,8 +357,88 @@ export class BoardHandler {
         const topBarHeight = topBar ? topBar.getBoundingClientRect().height : 0; //screen px, outside BGA's zoom
         const viewportHeight = this.game.backgroundHandler?.getStableViewportHeight() || window.innerHeight;
         const fixedAbove = topBarHeight + read('--status-bar-reserved-height') + read('--above-board-gap');
-        const maxHeight = (viewportHeight - fixedAbove - Game.BOARD_VIEWPORT_MARGIN) / zoom - borders;
+        const maxHeight = (viewportHeight - fixedAbove - Game.BOARD_VIEWPORT_MARGIN) / (zoom ?? rectZoom) - borders;
         return Math.max(Game.MIN_BOARD_CELL_SIZE, Math.floor(Math.min(maxHeight / (this.boardSize + extra.y), widthFit)));
+    }
+
+    //[BGA] BGA's zoom on the game area as computed zoom up the chain (Game.getEffectiveZoom), never a ratio of two rects, which
+    //WebKit's zoom bug can skew; null when it can't be trusted: not finite, outside Game.ZOOM_MIN to ZOOM_MAX, or more than
+    //ZOOM_CROSS_CHECK_TOLERANCE from BGA's own --bga-game-zoom when that is set
+    private getMobileZoom(): number | null {
+        const container = this.getContainerElement();
+        if(!container)
+            return null;
+        const zoom = Game.getEffectiveZoom(container);
+        if(!Number.isFinite(zoom) || zoom < Game.ZOOM_MIN || zoom > Game.ZOOM_MAX)
+            return null;
+        const bgaZoom = parseFloat(getComputedStyle(container).getPropertyValue('--bga-game-zoom'));
+        if(bgaZoom > 0 && Math.abs(zoom - bgaZoom) > Game.ZOOM_CROSS_CHECK_TOLERANCE * bgaZoom)
+            return null;
+        return zoom;
+    }
+
+    //[BGA] portrait: the spot size that fits the column in the room snapshot's height (the window's height under the column's
+    //top on the page, minus BOARD_VIEWPORT_MARGIN), in the board's own px; null (the width alone) without a trusted zoom, without
+    //a snapshot taken at this width, or when the result isn't a positive number
+    private getPortraitHeightFit(zoom: number | null, extra: { x: number; y: number; }, borders: number): number | null {
+        this.updateRoomSnapshot();
+        const snapshot = this.roomSnapshot;
+        if(zoom === null || !snapshot || snapshot.width !== document.documentElement.clientWidth)
+            return null;
+        const available = snapshot.roomHeight - snapshot.columnTop - Game.BOARD_VIEWPORT_MARGIN;
+        const heightFit = (available / zoom - borders) / (this.boardSize + extra.y);
+        return (Number.isFinite(heightFit) && heightFit > 0) ? heightFit : null;
+    }
+
+    //[BGA] takes the room snapshot again within a settle window (BOARD_FIT_SETTLE_WINDOW after setup, BOARD_FIT_RESIZE_SETTLE_WINDOW
+    //after a real resize), only with the page at its top: scrolled, BGA's header may be hidden and its status bar pinned, so it
+    //waits for the page's top (snapshotPending, a scroll listener that asks for a fit there). Outside the windows it keeps the
+    //last one, so nothing shown above the board later resizes it. A new one within FIT_ROOM_THRESHOLD of the last one's room
+    //keeps the last one, so a pixel of jitter never resizes the board
+    private updateRoomSnapshot(): void {
+        const now = performance.now();
+        const lastRealResizeAt = this.game.backgroundHandler?.getLastRealResizeAt() ?? -Infinity;
+        const inSettleWindow = now - this.setupAt < Game.BOARD_FIT_SETTLE_WINDOW || now - lastRealResizeAt < Game.BOARD_FIT_RESIZE_SETTLE_WINDOW;
+        if(!inSettleWindow && !this.snapshotPending)
+            return;
+        if(window.scrollY > 1){
+            this.setSnapshotPending(true);
+            return;
+        }
+        this.setSnapshotPending(false);
+
+        const snapshot = this.takeRoomSnapshot();
+        const last = this.roomSnapshot;
+        if(snapshot && last && last.width === snapshot.width
+            && Math.abs((snapshot.roomHeight - snapshot.columnTop) - (last.roomHeight - last.columnTop)) < Game.FIT_ROOM_THRESHOLD)
+            return;
+        this.roomSnapshot = snapshot;
+    }
+
+    //[BGA] the room for the board now, with the page at its top: the column's top on the page (Game.getScreenRect plus scrollY, so
+    //everything above it in the flow counts: BGA's header, player panels, the status bar, the container's padding) and the
+    //window's height with Safari's toolbars showing (the smaller of innerHeight and the layout viewport's; the layout viewport's
+    //alone while pinch-zoomed in, where innerHeight is the zoomed view's). Null when a value isn't a number or is out of range
+    private takeRoomSnapshot(): RoomSnapshot | null {
+        const column = this.columnElement ?? this.boardElement;
+        const layoutHeight = document.documentElement.clientHeight;
+        const pinchZoomed = (window.visualViewport?.scale ?? 1) > 1.01;
+        const roomHeight = pinchZoomed ? layoutHeight : Math.min(window.innerHeight, layoutHeight);
+        const columnTop = Game.getScreenRect(column).top + window.scrollY;
+        if(!Number.isFinite(roomHeight) || roomHeight <= 0 || !Number.isFinite(columnTop) || columnTop < 0 || columnTop >= roomHeight)
+            return null;
+        return { width: document.documentElement.clientWidth, columnTop: columnTop, roomHeight: roomHeight };
+    }
+
+    //[BGA] while a snapshot waits for the page's top, a passive scroll listener asks for a fit when it gets there
+    private setSnapshotPending(pending: boolean): void {
+        if(pending === this.snapshotPending)
+            return;
+        this.snapshotPending = pending;
+        if(pending)
+            window.addEventListener('scroll', this.snapshotScrollListener, { passive: true });
+        else
+            window.removeEventListener('scroll', this.snapshotScrollListener);
     }
 
     //#nexo-board-container: the game area's column the board is centred in, whose width alone (never its height) sizes the board

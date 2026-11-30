@@ -30,6 +30,9 @@ export type SlideOptions = {
     onDiscLanded?: (landingDisc: HTMLDivElement) => void; //animateTowerSlideAway: a disc has landed and its reserve disc shows
 };
 
+//[BGA] whether the engine divides getBoundingClientRect()'s position and size by an ancestor's CSS zoom (Game.getZoomRectModel)
+type ZoomRectModel = { positionDivided: boolean; sizeDivided: boolean; };
+
 export class Game {
     //every board animation's timing, in one place to tune them together (BoardHandler reads them too)
     public static readonly TOWER_SLIDE_DURATION = 520; //ms of a disc flying between a player board's reserve and its spot; a turn plays its spots one after the other
@@ -68,6 +71,14 @@ export class Game {
     public static readonly MIN_BOARD_CELL_SIZE = 40; //px of a spot, however short the window
     public static readonly FIT_ROOM_THRESHOLD = 4; //px the room for the board must change by before its spot size is computed again (BoardHandler.fitToViewport)
     public static readonly FIT_GROW_BACK_WINDOW = 1000; //ms after a shrink during which the board doesn't grow straight back into the room it shrank from, unless the window is resized
+    //[BGA] BGA's mobile layout, portrait (BoardHandler.computeMobileCellSize): the board's height limit
+    public static readonly MOBILE_HEIGHT_FIT_MIN_SHARE = 0.8; //the height limit never takes the board under this share of its width fit; past it, the page scrolls
+    public static readonly BOARD_FIT_SETTLE_WINDOW = 3000; //ms after setup during which what is above the board is measured (BGA is still laying the page out)
+    public static readonly BOARD_FIT_RESIZE_SETTLE_WINDOW = 1000; //ms after a real resize or rotation (BackgroundHandler.getLastRealResizeAt) during which it is measured again
+    public static readonly ZOOM_MIN = 0.2; //BGA's zoom on the game area, read up the chain (getEffectiveZoom): outside these, not trusted
+    public static readonly ZOOM_MAX = 3;
+    public static readonly ZOOM_CROSS_CHECK_TOLERANCE = 0.05; //nor when BGA's --bga-game-zoom is set and differs by more than this share
+    private static zoomRectModel: ZoomRectModel | null = null; //getZoomRectModel's one test
     public static readonly CONTAINER_UNITS_FALLBACK_CLASS = 'nexo-no-container-units'; //on <html> when container query units don't resolve our pattern (detectContainerUnits): Game.scss's without-container-units fallbacks apply
     //[BGA] a pass (PlayerHandler.animatePass): the big PASSED stamp pops in at the centre, holds, flies onto the player
     //board's stamp, then settles there (or fades out when both players have passed). About 1.5s in all
@@ -349,6 +360,72 @@ export class Game {
     }
     public isReplay(): boolean { return typeof g_replayFrom != 'undefined' || g_archive_mode; } //"replay from this move" in an ongoing game, or an archived game
     public isInterfaceLocked(): boolean { return document.body.classList.contains('lockedInterface'); } //gameui.isInterfaceLocked() is not in this framework version
+
+    //[BGA] an element's rect in screen px, whichever zoom model the engine runs. WebKit (Safari, and every browser on iOS) still
+    //runs CSS zoom's legacy model: getBoundingClientRect() of an element under a zoomed ancestor (BGA's mobile scaling, zoom on
+    //#page-content) comes back divided by that zoom (WebKit bugs 77998, 185034); Chrome 128+ and Firefox return screen px. In
+    //the legacy model the rect is multiplied back by the element's effective zoom, its position and its size each only if the
+    //engine divides them (getZoomRectModel). Not yet confirmed on a real iPhone (ConfirmPopover, the board's mobile fit)
+    public static getScreenRect(element: Element): DOMRect {
+        const rect = element.getBoundingClientRect();
+        const model = Game.getZoomRectModel();
+        if(!model.positionDivided && !model.sizeDivided)
+            return rect;
+
+        const zoom = Game.getEffectiveZoom(element);
+        const positionScale = model.positionDivided ? zoom : 1;
+        const sizeScale = model.sizeDivided ? zoom : 1;
+        return new DOMRect(rect.left * positionScale, rect.top * positionScale, rect.width * sizeScale, rect.height * sizeScale);
+    }
+
+    //the product of the zoom of the element and of every ancestor up to <html> (1 where there is none)
+    public static getEffectiveZoom(element: Element): number {
+        let zoom = 1;
+        for(let node: Element | null = element; node; node = node.parentElement){
+            const value = getComputedStyle(node).getPropertyValue('zoom').trim();
+            const factor = parseFloat(value) / (value.endsWith('%') ? 100 : 1);
+            if(factor > 0)
+                zoom *= factor;
+        }
+        return zoom;
+    }
+
+    //tested once: a 10px box 10px from its parent's left edge, inside a zoom: 2 box, against the same box with no zoom, both in
+    //one host. A screen-px engine measures the zoomed one twice as far and twice as wide; the legacy model measures it the same
+    //as the plain one, for its offset and, where it divides sizes too, its width. Comparing the two (never a fixed number) keeps
+    //the test right under a zoom on body or html. No zoom support (an older Firefox): nothing to correct
+    private static getZoomRectModel(): ZoomRectModel {
+        if(Game.zoomRectModel)
+            return Game.zoomRectModel;
+        if(typeof CSS === 'undefined' || !CSS.supports?.('zoom', '2'))
+            return Game.zoomRectModel = { positionDivided: false, sizeDivided: false };
+
+        const boxStyle = 'position: absolute; left: 10px; top: 0px; width: 10px; height: 1px;';
+        const host = document.createElement('div');
+        host.style.cssText = 'position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; visibility: hidden; pointer-events: none;';
+        const plainBox = document.createElement('div');
+        plainBox.style.cssText = boxStyle;
+        const zoomed = document.createElement('div');
+        zoomed.style.cssText = 'position: absolute; left: 0px; top: 0px; zoom: 2;';
+        const zoomedBox = document.createElement('div');
+        zoomedBox.style.cssText = boxStyle;
+        zoomed.appendChild(zoomedBox);
+        host.append(plainBox, zoomed);
+        document.body.appendChild(host);
+
+        const hostRect = host.getBoundingClientRect();
+        const plainRect = plainBox.getBoundingClientRect();
+        const zoomedRect = zoomed.getBoundingClientRect();
+        const zoomedBoxRect = zoomedBox.getBoundingClientRect();
+        host.remove();
+
+        const isDivided = (zoomedValue: number, plainValue: number): boolean => plainValue > 0 && zoomedValue / plainValue < 1.5; //1 legacy, 2 screen px
+        Game.zoomRectModel = {
+            positionDivided: isDivided(zoomedBoxRect.left - zoomedRect.left, plainRect.left - hostRect.left),
+            sizeDivided: isDivided(zoomedBoxRect.width, plainRect.width),
+        };
+        return Game.zoomRectModel;
+    }
 
     //[BGA] puts CONTAINER_UNITS_FALLBACK_CLASS on <html> unless container query units resolve our exact pattern: a 200px container
     //declares a custom property with 50cqw inside calc() inside min(), and a child reading it as its width must measure 100px.

@@ -335,6 +335,13 @@ class BoardHandler {
         //that room soon after, with no window resize between, is the board answering its own shrink (a scrollbar going away), so it doesn't
         this.lastShrink = null;
         this.lastWindowResizeAt = 0;
+        //[BGA] BGA's mobile layout held upright: the room for the board (computeMobileCellSize), taken with the page at its top within a
+        //settle window (updateRoomSnapshot); a window that passed while the page was scrolled leaves it pending until the page's top
+        this.setupAt = performance.now();
+        this.roomSnapshot = null;
+        this.snapshotPending = false;
+        this.snapshotScrollListener = () => { if (window.scrollY <= 1)
+            this.requestFit(); };
         this.contentsCenterX = null; //the middle of the towers' and legal spots' bounding box, in spots, once centred
         this.contentsCenterY = null;
         //[BGA] while my draft has towers, the centre is frozen where it was when the first one was drafted (centerContents), until
@@ -475,8 +482,9 @@ class BoardHandler {
      * since the last time (or the board no longer fits across), so a few px of jitter can never make it flip between two sizes;
      * and right after a shrink, it never grows straight back into the room it shrank from unless the window was resized (a
      * board whose own size made a scrollbar come and go would otherwise flip between two sizes forever).
-     * [BGA] BGA's mobile layout (body.mobile_version) takes its spot size from computeMobileCellSize instead, never from the
-     * column's top, so a panel above the board moves it down rather than shrinking it; everything else here is shared
+     * [BGA] BGA's mobile layout (body.mobile_version) takes its spot size from computeMobileCellSize instead: held upright, the
+     * column's top is only measured while the page settles, so a panel shown above the board later moves it down rather than
+     * shrinking it; everything else here is shared
      */
     fitToViewport() {
         const container = this.getContainerElement();
@@ -502,13 +510,16 @@ class BoardHandler {
         const currentCellSize = parseFloat(this.boardElement.style.getPropertyValue('--cell-size'));
         let cellSize;
         if (document.body.classList.contains('mobile_version')) {
-            //[BGA] mobile: its room never follows what is above the column (computeMobileCellSize), so nothing the board does moves
-            //it and the desktop's jitter guards have nothing to guard; dropped, so a switch back to desktop computes afresh
+            //[BGA] mobile: its room never follows the board's own size (computeMobileCellSize: the room snapshot, the window), so
+            //nothing the board does moves it and the desktop's jitter guards have nothing to guard; dropped, so a switch back to
+            //desktop computes afresh
             cellSize = this.computeMobileCellSize(maxWidth, extra, zoom, borders);
             this.fittedRoom = null;
             this.lastShrink = null;
         }
         else {
+            this.roomSnapshot = null; //BGA's mobile layout measures afresh when it comes back (a real resize opens a settle window)
+            this.setSnapshotPending(false);
             const columnTop = (this.columnElement ?? this.boardElement).getBoundingClientRect().top + window.scrollY; //on the page, in screen px
             const maxHeight = (window.innerHeight - columnTop - Game.BOARD_VIEWPORT_MARGIN) / zoom - borders;
             const fitted = this.fittedRoom;
@@ -551,19 +562,29 @@ class BoardHandler {
         }
     }
     /**
-     * [BGA] The board's spot size in BGA's mobile layout, from room that nothing shown above the board can take (BGA's "ran out of
-     * time" panel, tall player panels used to shrink it to MIN_BOARD_CELL_SIZE): such a panel moves the board down and the page
-     * scrolls. Portrait (the window no wider than tall): the container's width alone. Landscape: the window's height minus only the
-     * fixed part above the board (BGA's top bar, the status bar's reserved height and the gap under it, Game.scss's
-     * --status-bar-reserved-height and --above-board-gap on the container, screen px) and BOARD_VIEWPORT_MARGIN, never wider than
-     * the container. The height is the window's stable one (BackgroundHandler.getStableViewportHeight), so an address bar showing
-     * or hiding never resizes the board. maxWidth and borders in the board's own px, zoom BGA's measured scaling; extra the
-     * column's spans (readColumnExtraSpans). None of it follows the board's size, so it needs no jitter guard
+     * [BGA] The board's spot size in BGA's mobile layout. Portrait (the window no wider than tall): the container's width, limited
+     * by the height so the whole column shows under what is above it with the page at its top (the room snapshot,
+     * updateRoomSnapshot), but never under MOBILE_HEIGHT_FIT_MIN_SHARE of the width fit: past that the page scrolls. What is above
+     * the board is only measured while the page settles (BOARD_FIT_SETTLE_WINDOW after setup, BOARD_FIT_RESIZE_SETTLE_WINDOW after a
+     * real resize), so anything shown above it later (BGA's "ran out of time" panel, the red tables button wrapping the status
+     * bar) moves the board without resizing it. Any value that can't be trusted (getMobileZoom, the snapshot's guards) gives the
+     * width fit alone. Landscape: the window's height minus only the fixed part above the board (BGA's top bar, the status bar's
+     * reserved height and the gap under it, Game.scss's --status-bar-reserved-height and --above-board-gap on the container,
+     * screen px) and BOARD_VIEWPORT_MARGIN, never wider than the container; the height is the window's stable one
+     * (BackgroundHandler.getStableViewportHeight), so an address bar showing or hiding never resizes the board. maxWidth and
+     * borders in the board's own px, rectZoom the container's measured zoom (only a fallback: WebKit's zoom bug, Game.getScreenRect);
+     * extra the column's spans (readColumnExtraSpans). None of it follows the board's size, so it needs no jitter guard
      */
-    computeMobileCellSize(maxWidth, extra, zoom, borders) {
+    computeMobileCellSize(maxWidth, extra, rectZoom, borders) {
         const widthFit = maxWidth / (this.boardSize + extra.x);
-        if (window.innerWidth <= window.innerHeight)
-            return Math.max(Game.MIN_BOARD_CELL_SIZE, Math.floor(widthFit));
+        const zoom = this.getMobileZoom();
+        if (window.innerWidth <= window.innerHeight) {
+            const heightFit = this.getPortraitHeightFit(zoom, extra, borders);
+            if (heightFit === null)
+                return Math.max(Game.MIN_BOARD_CELL_SIZE, Math.floor(widthFit)); //the width alone, as before the height limit
+            const floor = Math.max(Game.MIN_BOARD_CELL_SIZE, Game.MOBILE_HEIGHT_FIT_MIN_SHARE * widthFit);
+            return Math.max(Game.MIN_BOARD_CELL_SIZE, Math.floor(Math.min(widthFit, Math.max(heightFit, floor))));
+        }
         const container = this.getContainerElement();
         const containerStyle = container ? getComputedStyle(container) : null;
         const read = (name) => { const value = parseFloat(containerStyle?.getPropertyValue(name) ?? ''); return value >= 0 ? value : 0; };
@@ -571,8 +592,82 @@ class BoardHandler {
         const topBarHeight = topBar ? topBar.getBoundingClientRect().height : 0; //screen px, outside BGA's zoom
         const viewportHeight = this.game.backgroundHandler?.getStableViewportHeight() || window.innerHeight;
         const fixedAbove = topBarHeight + read('--status-bar-reserved-height') + read('--above-board-gap');
-        const maxHeight = (viewportHeight - fixedAbove - Game.BOARD_VIEWPORT_MARGIN) / zoom - borders;
+        const maxHeight = (viewportHeight - fixedAbove - Game.BOARD_VIEWPORT_MARGIN) / (zoom ?? rectZoom) - borders;
         return Math.max(Game.MIN_BOARD_CELL_SIZE, Math.floor(Math.min(maxHeight / (this.boardSize + extra.y), widthFit)));
+    }
+    //[BGA] BGA's zoom on the game area as computed zoom up the chain (Game.getEffectiveZoom), never a ratio of two rects, which
+    //WebKit's zoom bug can skew; null when it can't be trusted: not finite, outside Game.ZOOM_MIN to ZOOM_MAX, or more than
+    //ZOOM_CROSS_CHECK_TOLERANCE from BGA's own --bga-game-zoom when that is set
+    getMobileZoom() {
+        const container = this.getContainerElement();
+        if (!container)
+            return null;
+        const zoom = Game.getEffectiveZoom(container);
+        if (!Number.isFinite(zoom) || zoom < Game.ZOOM_MIN || zoom > Game.ZOOM_MAX)
+            return null;
+        const bgaZoom = parseFloat(getComputedStyle(container).getPropertyValue('--bga-game-zoom'));
+        if (bgaZoom > 0 && Math.abs(zoom - bgaZoom) > Game.ZOOM_CROSS_CHECK_TOLERANCE * bgaZoom)
+            return null;
+        return zoom;
+    }
+    //[BGA] portrait: the spot size that fits the column in the room snapshot's height (the window's height under the column's
+    //top on the page, minus BOARD_VIEWPORT_MARGIN), in the board's own px; null (the width alone) without a trusted zoom, without
+    //a snapshot taken at this width, or when the result isn't a positive number
+    getPortraitHeightFit(zoom, extra, borders) {
+        this.updateRoomSnapshot();
+        const snapshot = this.roomSnapshot;
+        if (zoom === null || !snapshot || snapshot.width !== document.documentElement.clientWidth)
+            return null;
+        const available = snapshot.roomHeight - snapshot.columnTop - Game.BOARD_VIEWPORT_MARGIN;
+        const heightFit = (available / zoom - borders) / (this.boardSize + extra.y);
+        return (Number.isFinite(heightFit) && heightFit > 0) ? heightFit : null;
+    }
+    //[BGA] takes the room snapshot again within a settle window (BOARD_FIT_SETTLE_WINDOW after setup, BOARD_FIT_RESIZE_SETTLE_WINDOW
+    //after a real resize), only with the page at its top: scrolled, BGA's header may be hidden and its status bar pinned, so it
+    //waits for the page's top (snapshotPending, a scroll listener that asks for a fit there). Outside the windows it keeps the
+    //last one, so nothing shown above the board later resizes it. A new one within FIT_ROOM_THRESHOLD of the last one's room
+    //keeps the last one, so a pixel of jitter never resizes the board
+    updateRoomSnapshot() {
+        const now = performance.now();
+        const lastRealResizeAt = this.game.backgroundHandler?.getLastRealResizeAt() ?? -Infinity;
+        const inSettleWindow = now - this.setupAt < Game.BOARD_FIT_SETTLE_WINDOW || now - lastRealResizeAt < Game.BOARD_FIT_RESIZE_SETTLE_WINDOW;
+        if (!inSettleWindow && !this.snapshotPending)
+            return;
+        if (window.scrollY > 1) {
+            this.setSnapshotPending(true);
+            return;
+        }
+        this.setSnapshotPending(false);
+        const snapshot = this.takeRoomSnapshot();
+        const last = this.roomSnapshot;
+        if (snapshot && last && last.width === snapshot.width
+            && Math.abs((snapshot.roomHeight - snapshot.columnTop) - (last.roomHeight - last.columnTop)) < Game.FIT_ROOM_THRESHOLD)
+            return;
+        this.roomSnapshot = snapshot;
+    }
+    //[BGA] the room for the board now, with the page at its top: the column's top on the page (Game.getScreenRect plus scrollY, so
+    //everything above it in the flow counts: BGA's header, player panels, the status bar, the container's padding) and the
+    //window's height with Safari's toolbars showing (the smaller of innerHeight and the layout viewport's; the layout viewport's
+    //alone while pinch-zoomed in, where innerHeight is the zoomed view's). Null when a value isn't a number or is out of range
+    takeRoomSnapshot() {
+        const column = this.columnElement ?? this.boardElement;
+        const layoutHeight = document.documentElement.clientHeight;
+        const pinchZoomed = (window.visualViewport?.scale ?? 1) > 1.01;
+        const roomHeight = pinchZoomed ? layoutHeight : Math.min(window.innerHeight, layoutHeight);
+        const columnTop = Game.getScreenRect(column).top + window.scrollY;
+        if (!Number.isFinite(roomHeight) || roomHeight <= 0 || !Number.isFinite(columnTop) || columnTop < 0 || columnTop >= roomHeight)
+            return null;
+        return { width: document.documentElement.clientWidth, columnTop: columnTop, roomHeight: roomHeight };
+    }
+    //[BGA] while a snapshot waits for the page's top, a passive scroll listener asks for a fit when it gets there
+    setSnapshotPending(pending) {
+        if (pending === this.snapshotPending)
+            return;
+        this.snapshotPending = pending;
+        if (pending)
+            window.addEventListener('scroll', this.snapshotScrollListener, { passive: true });
+        else
+            window.removeEventListener('scroll', this.snapshotScrollListener);
     }
     //#nexo-board-container: the game area's column the board is centred in, whose width alone (never its height) sizes the board
     getContainerElement() {
@@ -2671,6 +2766,7 @@ class BackgroundHandler {
         this.appliedOffset = -1; //the --nexo-parallax last written on the layers (-1: none yet), so a frame that changes nothing writes nothing
         this.stableWidth = 0; //the window's size at the last real resize (onResize)
         this.stableHeight = 0;
+        this.lastRealResizeAt = -Infinity; //performance.now() of the last real resize (onResize), never an address bar's
         this.redDiscMeasurements = { buttons: 0, header: 0, start: null }; //the latest measured
         this.appliedRedDiscKey = ''; //the values set on body, as a string to compare
         this.redDiscPending = false; //measured while scrolled: set back at the page's top (update)
@@ -2715,6 +2811,11 @@ class BackgroundHandler {
     getStableViewportHeight() {
         return this.stableHeight;
     }
+    //when the window last really changed size (a new width, a rotation, the height by more than an address bar), in
+    //performance.now() time; -Infinity before any. BoardHandler opens a settle window for the board's mobile fit then
+    getLastRealResizeAt() {
+        return this.lastRealResizeAt;
+    }
     //a real resize (the width changed, a rotation, or the height by more than an address bar) measures everything again and
     //applies it at once: the layout moves then anyway. An address bar showing or hiding changes nothing
     onResize() {
@@ -2724,6 +2825,7 @@ class BackgroundHandler {
             return;
         this.stableWidth = width;
         this.stableHeight = height;
+        this.lastRealResizeAt = performance.now();
         this.readParallaxSettings();
         this.refreshRedDiscPath(true);
         this.scheduleUpdate();
@@ -2936,6 +3038,32 @@ BackgroundHandler.FLOATING_BUTTONS_REMEASURE_DELAYS = [300, 1000, 2500];
 BackgroundHandler.ADDRESS_BAR_MAX_HEIGHT = 160;
 BackgroundHandler.instance = null; //guards against second layers if the game sets its UI up again
 
+/**
+ *------
+ * BGA framework: Gregory Isabelli & Emmanuel Colin & BoardGameArena
+ * Nexo implementation : © Doruk Kicikoglu <doruk.kicikoglu@gmail.com>
+ *
+ * This code has been produced on the BGA studio platform for use on http://boardgamearena.com.
+ * See http://en.boardgamearena.com/#!doc/Studio for more information.
+ * -----
+ *
+ * ConfirmPopover.ts
+ */
+/**
+ * [BGA] "Confirm anyway?" (PlaceTowers.confirmClicked): when the player confirms a turn with discs still placeable, a small card
+ * opens under the board's confirm button instead of sending it: "You haven't placed all your discs. Confirm anyway?", then
+ * one line of two buttons, "Cancel" (closes) on the left and "Confirm" (sends the turn) on the right. Our own card, not BGA's confirmationDialog. It lives in <body>,
+ * position fixed, outside BGA's mobile scaling (real screen px), over the board's discs and over the status bar (z-index 948,
+ * later in <body>), and never moves the page's layout. Its place is measured on screen from the confirm button (found again
+ * by BoardHandler.getConfirmButton, the board rebuilds its controls on every draft change): below it, else above it, and
+ * kept inside the game area and the viewport (below a fixed BGA top bar), with an arrow at the button; measured again on
+ * scroll and resize. Closed by "Cancel", a pointer down outside it (not on the confirm button: a second press of it
+ * confirms), Escape, and by PlaceTowers on any draft change, on sending the turn and on leaving the state. One at a time.
+ * The anchor gap and the edge margin come from Game.scss (--confirm-popover-anchor-gap, --confirm-popover-edge-margin)
+ *
+ * [BGA] Every rect is read through Game.getScreenRect(): under BGA's mobile zoom, WebKit's getBoundingClientRect() put the card
+ * about 1 / zoom too far right and down, clamped into the screen's bottom-right corner (see Game.getScreenRect)
+ */
 class ConfirmPopover {
     constructor(game) {
         this.game = game;
@@ -3049,9 +3177,9 @@ class ConfirmPopover {
         const gap = parseFloat(popoverStyle.getPropertyValue('--confirm-popover-anchor-gap')) || 0;
         const margin = parseFloat(popoverStyle.getPropertyValue('--confirm-popover-edge-margin')) || 0;
         //everything below in screen px; the card's own left and top are in its own px, so a zoom on body or html divides them back
-        const popoverZoom = ConfirmPopover.getEffectiveZoom(this.popoverElement);
-        const anchorRect = ConfirmPopover.getScreenRect(anchor);
-        const popoverRect = ConfirmPopover.getScreenRect(this.popoverElement);
+        const popoverZoom = Game.getEffectiveZoom(this.popoverElement);
+        const anchorRect = Game.getScreenRect(anchor);
+        const popoverRect = Game.getScreenRect(this.popoverElement);
         const width = popoverRect.width;
         const height = popoverRect.height;
         const viewportWidth = document.documentElement.clientWidth; //leaves out a vertical scrollbar, which innerWidth counts
@@ -3066,7 +3194,7 @@ class ConfirmPopover {
         let minLeft = margin;
         let maxLeft = viewportWidth - margin - width;
         const gameArea = this.game.bga.gameArea.getElement();
-        const gameAreaRect = gameArea ? ConfirmPopover.getScreenRect(gameArea) : null;
+        const gameAreaRect = gameArea ? Game.getScreenRect(gameArea) : null;
         if (gameAreaRect) {
             const areaMinLeft = Math.max(minLeft, gameAreaRect.left + margin);
             const areaMaxLeft = Math.min(maxLeft, gameAreaRect.right - margin - width);
@@ -3087,66 +3215,9 @@ class ConfirmPopover {
         const topBar = document.getElementById('topbar');
         if (!topBar || getComputedStyle(topBar).position !== 'fixed')
             return margin;
-        return Math.max(margin, ConfirmPopover.getScreenRect(topBar).bottom + margin);
-    }
-    //an element's rect in screen px, whichever zoom model the engine runs: in the legacy one (WebKit) the rect is multiplied back
-    //by the element's effective zoom, its position and its size each only if the engine divides them
-    static getScreenRect(element) {
-        const rect = element.getBoundingClientRect();
-        const model = ConfirmPopover.getZoomRectModel();
-        if (!model.positionDivided && !model.sizeDivided)
-            return rect;
-        const zoom = ConfirmPopover.getEffectiveZoom(element);
-        const positionScale = model.positionDivided ? zoom : 1;
-        const sizeScale = model.sizeDivided ? zoom : 1;
-        return new DOMRect(rect.left * positionScale, rect.top * positionScale, rect.width * sizeScale, rect.height * sizeScale);
-    }
-    //the product of the zoom of the element and of every ancestor up to <html> (1 where there is none)
-    static getEffectiveZoom(element) {
-        let zoom = 1;
-        for (let node = element; node; node = node.parentElement) {
-            const value = getComputedStyle(node).getPropertyValue('zoom').trim();
-            const factor = parseFloat(value) / (value.endsWith('%') ? 100 : 1);
-            if (factor > 0)
-                zoom *= factor;
-        }
-        return zoom;
-    }
-    //tested once: a 10px box 10px from its parent's left edge, inside a zoom: 2 box, against the same box with no zoom, both in
-    //one host. A screen-px engine measures the zoomed one twice as far and twice as wide; the legacy model measures it the same
-    //as the plain one, for its offset and, where it divides sizes too, its width. Comparing the two (never a fixed number) keeps
-    //the test right under a zoom on body or html. No zoom support (an older Firefox): nothing to correct
-    static getZoomRectModel() {
-        if (ConfirmPopover.zoomRectModel)
-            return ConfirmPopover.zoomRectModel;
-        if (typeof CSS === 'undefined' || !CSS.supports?.('zoom', '2'))
-            return ConfirmPopover.zoomRectModel = { positionDivided: false, sizeDivided: false };
-        const boxStyle = 'position: absolute; left: 10px; top: 0px; width: 10px; height: 1px;';
-        const host = document.createElement('div');
-        host.style.cssText = 'position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; visibility: hidden; pointer-events: none;';
-        const plainBox = document.createElement('div');
-        plainBox.style.cssText = boxStyle;
-        const zoomed = document.createElement('div');
-        zoomed.style.cssText = 'position: absolute; left: 0px; top: 0px; zoom: 2;';
-        const zoomedBox = document.createElement('div');
-        zoomedBox.style.cssText = boxStyle;
-        zoomed.appendChild(zoomedBox);
-        host.append(plainBox, zoomed);
-        document.body.appendChild(host);
-        const hostRect = host.getBoundingClientRect();
-        const plainRect = plainBox.getBoundingClientRect();
-        const zoomedRect = zoomed.getBoundingClientRect();
-        const zoomedBoxRect = zoomedBox.getBoundingClientRect();
-        host.remove();
-        const isDivided = (zoomedValue, plainValue) => plainValue > 0 && zoomedValue / plainValue < 1.5; //1 legacy, 2 screen px
-        ConfirmPopover.zoomRectModel = {
-            positionDivided: isDivided(zoomedBoxRect.left - zoomedRect.left, plainRect.left - hostRect.left),
-            sizeDivided: isDivided(zoomedBoxRect.width, plainRect.width),
-        };
-        return ConfirmPopover.zoomRectModel;
+        return Math.max(margin, Game.getScreenRect(topBar).bottom + margin);
     }
 }
-ConfirmPopover.zoomRectModel = null;
 
 /**
  *------
@@ -3385,6 +3456,65 @@ class Game {
     }
     isReplay() { return typeof g_replayFrom != 'undefined' || g_archive_mode; } //"replay from this move" in an ongoing game, or an archived game
     isInterfaceLocked() { return document.body.classList.contains('lockedInterface'); } //gameui.isInterfaceLocked() is not in this framework version
+    //[BGA] an element's rect in screen px, whichever zoom model the engine runs. WebKit (Safari, and every browser on iOS) still
+    //runs CSS zoom's legacy model: getBoundingClientRect() of an element under a zoomed ancestor (BGA's mobile scaling, zoom on
+    //#page-content) comes back divided by that zoom (WebKit bugs 77998, 185034); Chrome 128+ and Firefox return screen px. In
+    //the legacy model the rect is multiplied back by the element's effective zoom, its position and its size each only if the
+    //engine divides them (getZoomRectModel). Not yet confirmed on a real iPhone (ConfirmPopover, the board's mobile fit)
+    static getScreenRect(element) {
+        const rect = element.getBoundingClientRect();
+        const model = Game.getZoomRectModel();
+        if (!model.positionDivided && !model.sizeDivided)
+            return rect;
+        const zoom = Game.getEffectiveZoom(element);
+        const positionScale = model.positionDivided ? zoom : 1;
+        const sizeScale = model.sizeDivided ? zoom : 1;
+        return new DOMRect(rect.left * positionScale, rect.top * positionScale, rect.width * sizeScale, rect.height * sizeScale);
+    }
+    //the product of the zoom of the element and of every ancestor up to <html> (1 where there is none)
+    static getEffectiveZoom(element) {
+        let zoom = 1;
+        for (let node = element; node; node = node.parentElement) {
+            const value = getComputedStyle(node).getPropertyValue('zoom').trim();
+            const factor = parseFloat(value) / (value.endsWith('%') ? 100 : 1);
+            if (factor > 0)
+                zoom *= factor;
+        }
+        return zoom;
+    }
+    //tested once: a 10px box 10px from its parent's left edge, inside a zoom: 2 box, against the same box with no zoom, both in
+    //one host. A screen-px engine measures the zoomed one twice as far and twice as wide; the legacy model measures it the same
+    //as the plain one, for its offset and, where it divides sizes too, its width. Comparing the two (never a fixed number) keeps
+    //the test right under a zoom on body or html. No zoom support (an older Firefox): nothing to correct
+    static getZoomRectModel() {
+        if (Game.zoomRectModel)
+            return Game.zoomRectModel;
+        if (typeof CSS === 'undefined' || !CSS.supports?.('zoom', '2'))
+            return Game.zoomRectModel = { positionDivided: false, sizeDivided: false };
+        const boxStyle = 'position: absolute; left: 10px; top: 0px; width: 10px; height: 1px;';
+        const host = document.createElement('div');
+        host.style.cssText = 'position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; visibility: hidden; pointer-events: none;';
+        const plainBox = document.createElement('div');
+        plainBox.style.cssText = boxStyle;
+        const zoomed = document.createElement('div');
+        zoomed.style.cssText = 'position: absolute; left: 0px; top: 0px; zoom: 2;';
+        const zoomedBox = document.createElement('div');
+        zoomedBox.style.cssText = boxStyle;
+        zoomed.appendChild(zoomedBox);
+        host.append(plainBox, zoomed);
+        document.body.appendChild(host);
+        const hostRect = host.getBoundingClientRect();
+        const plainRect = plainBox.getBoundingClientRect();
+        const zoomedRect = zoomed.getBoundingClientRect();
+        const zoomedBoxRect = zoomedBox.getBoundingClientRect();
+        host.remove();
+        const isDivided = (zoomedValue, plainValue) => plainValue > 0 && zoomedValue / plainValue < 1.5; //1 legacy, 2 screen px
+        Game.zoomRectModel = {
+            positionDivided: isDivided(zoomedBoxRect.left - zoomedRect.left, plainRect.left - hostRect.left),
+            sizeDivided: isDivided(zoomedBoxRect.width, plainRect.width),
+        };
+        return Game.zoomRectModel;
+    }
     //[BGA] puts CONTAINER_UNITS_FALLBACK_CLASS on <html> unless container query units resolve our exact pattern: a 200px container
     //declares a custom property with 50cqw inside calc() inside min(), and a child reading it as its width must measure 100px.
     //Game.scss's @supports not (width: 1cqw) already covers a browser without the unit, before any script runs; this also catches
@@ -3567,6 +3697,14 @@ Game.BOARD_VIEWPORT_MARGIN = 10; //screen px from the board to the window's bott
 Game.MIN_BOARD_CELL_SIZE = 40; //px of a spot, however short the window
 Game.FIT_ROOM_THRESHOLD = 4; //px the room for the board must change by before its spot size is computed again (BoardHandler.fitToViewport)
 Game.FIT_GROW_BACK_WINDOW = 1000; //ms after a shrink during which the board doesn't grow straight back into the room it shrank from, unless the window is resized
+//[BGA] BGA's mobile layout, portrait (BoardHandler.computeMobileCellSize): the board's height limit
+Game.MOBILE_HEIGHT_FIT_MIN_SHARE = 0.8; //the height limit never takes the board under this share of its width fit; past it, the page scrolls
+Game.BOARD_FIT_SETTLE_WINDOW = 3000; //ms after setup during which what is above the board is measured (BGA is still laying the page out)
+Game.BOARD_FIT_RESIZE_SETTLE_WINDOW = 1000; //ms after a real resize or rotation (BackgroundHandler.getLastRealResizeAt) during which it is measured again
+Game.ZOOM_MIN = 0.2; //BGA's zoom on the game area, read up the chain (getEffectiveZoom): outside these, not trusted
+Game.ZOOM_MAX = 3;
+Game.ZOOM_CROSS_CHECK_TOLERANCE = 0.05; //nor when BGA's --bga-game-zoom is set and differs by more than this share
+Game.zoomRectModel = null; //getZoomRectModel's one test
 Game.CONTAINER_UNITS_FALLBACK_CLASS = 'nexo-no-container-units'; //on <html> when container query units don't resolve our pattern (detectContainerUnits): Game.scss's without-container-units fallbacks apply
 //[BGA] a pass (PlayerHandler.animatePass): the big PASSED stamp pops in at the centre, holds, flies onto the player
 //board's stamp, then settles there (or fades out when both players have passed). About 1.5s in all
