@@ -400,8 +400,11 @@ $top-bar-passed-stamp-font-ratio: 0.11; //the PASSED stamp's font size (11px on 
 //the stacks, "--- 25 Discs ---", as wide as the stacks, in the player's color ($top-bar-score-colors), lines from ::before / ::after
 $reserve-count-font-ratio: 0.18; //its font size, in spots (about 10px on screen on a 375px phone; 0.15 until 2026-11-30)
 //between the stacks' bottom edge and the label, a share of a reserve stack's --cell-size (--top-bar-stack-cell), so it follows the stacks:
-//about 3.5px on screen on a 375px phone (a stack about 18.6px wide there; 3px on a 320px phone, 4px on a 430px one)
+//about 3px on screen on a 375px phone (a stack about 18.6px wide there; 2.5px on a 320px phone, 3.4px on a 430px one)
 $reserve-count-top-gap-stack-ratio: 0.16;
+//[BGA] mobile: nudges the stacks and the label, as one group, this share of --top-bar-stack-cell below the avatar's centre, to clear
+//the board's top edge: about 4px on screen on a 375px phone (3.4px on a 320px phone, 4.5px on a 430px one)
+$reserve-group-mobile-offset-stack-ratio: 0.21;
 $reserve-count-line-width: 2px; //the lines' thickness, in the game area's px (about 1 screen px through BGA's phone scaling)
 $reserve-count-line-gap: 0.4em; //between the text and each line
 //the active player's avatar (Game.setActivePlayer): a soft outer glow, no ring, in the player's own color (--player-color, set inline
@@ -1289,9 +1292,9 @@ html.nexo-saved-board-view{
 //[BGA] mobile: the stacks, the gap and the label, one group, centred on the avatar's centre (its box is the side's top minus
 //$top-bar-avatar-outside-y of its height, so its centre is (0.5 - that share) of its height down; not --top-bar-row-top, which is
 //lowered by $top-bar-row-drop). The row stays exactly the stacks' box, so the PASSED stamp still centres on the stacks only;
-//the scoreboard keeps its own row. The group ends inside the board's top band, so the label never reaches the grid's top row
+//the scoreboard keeps its own row. Then nudged down by $reserve-group-mobile-offset-stack-ratio, clear of the board's top edge
 .mobile_version .top-bar-player{
-    .player-board-reserve-row{ top: calc(var(--top-bar-avatar) * #{0.5 - $top-bar-avatar-outside-y} - (var(--top-bar-stack-cell) * #{$reserve-stack-height-ratio} + var(--reserve-count-gap) + var(--reserve-count-line-height)) / 2); }
+    .player-board-reserve-row{ top: calc(var(--top-bar-avatar) * #{0.5 - $top-bar-avatar-outside-y} - (var(--top-bar-stack-cell) * #{$reserve-stack-height-ratio} + var(--reserve-count-gap) + var(--reserve-count-line-height)) / 2 + var(--top-bar-stack-cell) * #{$reserve-group-mobile-offset-stack-ratio}); }
     .reserve-count-label{ display: flex; }
 }
 

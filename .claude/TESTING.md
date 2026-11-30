@@ -883,7 +883,7 @@ Deploy `modules/js/Game.js` and `nexo.css`. No server change. Check on a phone (
 - [ ] One disc left (`debug_setReserves(1, 1)`): "1 Disc".
 - [ ] Live: on a turn, the mover's count drops as their discs leave the stacks; on a replacement, the opponent's count rises as their discs fly back. After the turn it matches the reserve's tooltip.
 - [ ] It covers no spot, ring or tower of the board's top row (draft along the top row, and use `debug_fillBoard`), and doesn't touch the avatars.
-- [ ] About 3 to 4px between the stacks' bottom and the label; the stacks and the label together are centred on the avatar's height (the scores stay where they were). Draft a line of new towers up to the board's top edge with a 5-disc tower in the top row under a player's stacks: the label still clears it.
+- [ ] About 3 to 4px between the stacks' bottom and the label; the stacks and the label together are centred on the avatar's height (the scores stay where they were). The group sits about 4px lower than the avatar's centre, clear of the board's top edge. Draft a line of new towers up to the board's top edge with a 5-disc tower in the top row under a player's stacks: the label's text just touches its top (known).
 - [ ] Tapping a player's area: the touch tooltip opens just under the label, not over it.
 - [ ] PASSED stamp (`gameui.debug_passAnim(2)`): still centred on the stacks; the label stays under them.
 - [ ] Desktop: no label, and the stacks and the top bar look exactly as before.
