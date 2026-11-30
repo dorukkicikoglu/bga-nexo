@@ -372,6 +372,13 @@ $reserve-stack-gap: 1px; //between two stacks (a disc is narrower than its box, 
 $status-disc-cell-size: 1.4em; //the status bar's allowance icons (PlaceTowers.getDiscIconsHTML): one disc each, about 1.1em wide on the text line
 $status-disc-thickness-ratio: 0.14; //thicker than a board tower's, like the reserve stacks', so the edge reads at this size
 $status-disc-used-opacity: 0.25; //a disc already drafted this turn: dimmed, never removed, so the title keeps its width
+//[BGA] BGA's dark theme only (html.dark, see the "dark theme" block at the end of this file): the status bar's icons get a thin
+//light rim, per disc color (none turns it off for that color: a filter of none draws nothing), and a drafted disc shows as an
+//empty dashed ellipse where it would sit, like an empty spot on the board, instead of a faded disc
+$dark-status-disc-rim-red: drop-shadow(0 0 1px rgba(255, 255, 255, 0.75)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5));
+$dark-status-disc-rim-black: drop-shadow(0 0 1px rgba(255, 255, 255, 0.75)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5));
+$dark-status-disc-slot-stroke: 1.5px; //the empty ellipse's dashed outline
+$dark-status-disc-slot-opacity: 1; //its color: the disc color's face ($disc-colors) at this opacity (the board's empty spots: 0.75)
 $reserve-slot-color: rgba($material-charcoal, 0.2); //an empty stack's dashed outline, where its bottom disc goes
 //[BGA] the players on the board's top edge (#nexo-top-bar, PlayerHandler.createTopBarSide): each avatar on a top corner, about half
 //outside the board, its reserve stacks beside it on the board's surface, in a band the board adds over its grid ($board-top-band-ratio,
@@ -1501,3 +1508,32 @@ $log-types: "towers-placed", "player-passed", "game-end", "game-end-draw"; //gam
 .nexo-touch-tooltip.dijitTooltip{ position: fixed; }
 .nexo-touch-tooltip .touch-tooltip-passed{ margin-top: 0.5em; } //the PASSED stamp's text, under the reserve's
 .dijitTooltipLeft, .dijitTooltipRight{ max-width: calc(100vw - 30px); }
+
+//dark theme: every rule for BGA's dark theme, in this one block. BGA adds the class dark to <html> (its own rules read
+//html.dark .whiteblock and the like), so every selector here starts with html.dark and the light theme never matches any of
+//them. If BGA renames or reworks its dark theme, this block is the one place to update. Variables: $dark-* (with the status
+//bar's icons, $status-disc-*)
+//[BGA] the status bar's allowance icons (#page-title .status-disc, PlaceTowers.getDiscIconsHTML), and never the board's, the log's
+//or the "Not enough" bubble's discs (#page-title only). A thin light rim, so a black disc reads on BGA's dark bar: a filter on
+//the icon's box, set per disc color through --nexo-status-disc-filter-<color> (none for a color turns its rim off)
+html.dark{
+    @each $name, $rim in ("red": $dark-status-disc-rim-red, "black": $dark-status-disc-rim-black) {
+        --nexo-status-disc-filter-#{$name}: #{$rim};
+    }
+    @each $name, $colors in $disc-colors {
+        #page-title .nexo-tower.status-disc[data-disc-color="#{$name}"]{ filter: var(--nexo-status-disc-filter-#{$name}, none); --dark-status-disc-slot-color: #{rgba(map.get($colors, face), $dark-status-disc-slot-opacity)}; }
+    }
+    //a disc already drafted this turn (.used-status-disc): its disc hidden (visibility, so the icon keeps its box and the title its
+    //width), an empty dashed ellipse in the player's color where its bottom would sit, the footprint of an empty spot on the board
+    //(as wide as the disc times $spot-ring-empty-ratio, $disc-face-ratio of that tall, on the footprint's centre). Never in the
+    //saved board view (the scoreboard's highlight), where every icon shows full
+    &:not(.nexo-saved-board-view) #page-title .nexo-tower.status-disc.used-status-disc{ opacity: 1;
+        .tower-disc{ visibility: hidden; }
+        &::after{ content: ""; position: absolute; box-sizing: border-box;
+            --slot-width: calc(var(--disc-width) * #{$spot-ring-empty-ratio}); --slot-height: calc(var(--slot-width) * #{$disc-face-ratio});
+            left: calc((var(--cell-size) - var(--slot-width)) / 2); bottom: calc(var(--tower-base) + (var(--disc-face-height) - var(--slot-height)) / 2);
+            width: var(--slot-width); height: var(--slot-height);
+            border: $dark-status-disc-slot-stroke dashed var(--dark-status-disc-slot-color); border-radius: 50%; }
+    }
+}
+//end dark theme

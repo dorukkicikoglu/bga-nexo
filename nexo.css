@@ -1797,3 +1797,35 @@ body .passed-banner.passed-banner-flying .passed-banner-name {
 .dijitTooltipLeft, .dijitTooltipRight {
   max-width: calc(100vw - 30px);
 }
+
+html.dark {
+  --nexo-status-disc-filter-red: drop-shadow(0 0 1px rgba(255, 255, 255, 0.75)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5));
+  --nexo-status-disc-filter-black: drop-shadow(0 0 1px rgba(255, 255, 255, 0.75)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5));
+}
+html.dark #page-title .nexo-tower.status-disc[data-disc-color=red] {
+  filter: var(--nexo-status-disc-filter-red, none);
+  --dark-status-disc-slot-color: #d42a20;
+}
+html.dark #page-title .nexo-tower.status-disc[data-disc-color=black] {
+  filter: var(--nexo-status-disc-filter-black, none);
+  --dark-status-disc-slot-color: #2b2c31;
+}
+html.dark:not(.nexo-saved-board-view) #page-title .nexo-tower.status-disc.used-status-disc {
+  opacity: 1;
+}
+html.dark:not(.nexo-saved-board-view) #page-title .nexo-tower.status-disc.used-status-disc .tower-disc {
+  visibility: hidden;
+}
+html.dark:not(.nexo-saved-board-view) #page-title .nexo-tower.status-disc.used-status-disc::after {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  --slot-width: calc(var(--disc-width) * 1.05);
+  --slot-height: calc(var(--slot-width) * 0.45);
+  left: calc((var(--cell-size) - var(--slot-width)) / 2);
+  bottom: calc(var(--tower-base) + (var(--disc-face-height) - var(--slot-height)) / 2);
+  width: var(--slot-width);
+  height: var(--slot-height);
+  border: 1.5px dashed var(--dark-status-disc-slot-color);
+  border-radius: 50%;
+}
