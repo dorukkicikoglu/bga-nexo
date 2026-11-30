@@ -785,9 +785,11 @@ html.hide-stack-heights .tower-height-number{ display: none; }
 //wrapping). The container's top padding takes up what the bar is short of its tallest state ($status-bar-mobile-reserved-height),
 //so the bar plus the padding stay the same height. --status-bar-height is the bar's height on screen (BoardHandler.observeStatusBar);
 //without it the padding is just the gap. Our own element, not #page-title: BGA's bar keeps its own height, pinned at the window's
-//top too. Screen px, divided by BGA's zoom like the gap under the board
+//top too. Screen px, divided by BGA's zoom like the gap under the board. --above-board-gap and --status-bar-reserved-height are
+//read by BoardHandler.computeMobileCellSize too (landscape: the fixed part above the board)
 .mobile_version #nexo-board-container{ --below-board-gap-share: #{$below-board-gap-mobile-share};
-    padding-top: calc((#{$above-board-gap-mobile} + max(0px, #{$status-bar-mobile-reserved-height} - var(--status-bar-height, #{$status-bar-mobile-reserved-height}))) / var(--bga-game-zoom, 1));
+    --above-board-gap: #{$above-board-gap-mobile}; --status-bar-reserved-height: #{$status-bar-mobile-reserved-height};
+    padding-top: calc((var(--above-board-gap) + max(0px, var(--status-bar-reserved-height) - var(--status-bar-height, var(--status-bar-reserved-height)))) / var(--bga-game-zoom, 1));
 }
 //[BGA] nothing on the board area is selectable: the board, its towers and controls, and the avatars, reserves and scoreboard on
 //its top edge (#nexo-top-bar is inside the container, named anyway so moving it out keeps it covered). No text selection, no

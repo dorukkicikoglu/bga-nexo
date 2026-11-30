@@ -233,7 +233,9 @@ export class BoardHandler {
      * board's top would). The spot size is only computed again when that room changed by FIT_ROOM_THRESHOLD or more
      * since the last time (or the board no longer fits across), so a few px of jitter can never make it flip between two sizes;
      * and right after a shrink, it never grows straight back into the room it shrank from unless the window was resized (a
-     * board whose own size made a scrollbar come and go would otherwise flip between two sizes forever)
+     * board whose own size made a scrollbar come and go would otherwise flip between two sizes forever).
+     * [BGA] BGA's mobile layout (body.mobile_version) takes its spot size from computeMobileCellSize instead, never from the
+     * column's top, so a panel above the board moves it down rather than shrinking it; everything else here is shared
      */
     public fitToViewport(): void {
         const container = this.getContainerElement();
@@ -257,28 +259,38 @@ export class BoardHandler {
         //the column is boardSize + extra.x spots across (the avatars outside the board's sides) and boardSize + extra.y down (the
         //avatars above it and the board's top band)
         const extra = this.readColumnExtraSpans();
-        const columnTop = (this.columnElement ?? this.boardElement).getBoundingClientRect().top + window.scrollY; //on the page, in screen px
         const borders = this.boardElement.offsetWidth - this.boardElement.clientWidth; //the board's own border, both sides
-        const maxHeight = (window.innerHeight - columnTop - Game.BOARD_VIEWPORT_MARGIN) / zoom - borders;
         const maxWidth = containerWidth - borders;
 
         const currentCellSize = parseFloat(this.boardElement.style.getPropertyValue('--cell-size'));
-        const fitted = this.fittedRoom;
-        const roomUnchanged = !!fitted && fitted.boardSize === this.boardSize && fitted.extraX === extra.x && fitted.extraY === extra.y && currentCellSize > 0
-            && Math.abs(maxWidth - fitted.width) < Game.FIT_ROOM_THRESHOLD && Math.abs(maxHeight - fitted.height) < Game.FIT_ROOM_THRESHOLD
-            && (currentCellSize * (this.boardSize + extra.x) <= maxWidth + 0.5 || currentCellSize <= Game.MIN_BOARD_CELL_SIZE); //a board too wide for the container always shrinks
-        let cellSize = roomUnchanged ? currentCellSize : Math.max(Game.MIN_BOARD_CELL_SIZE, Math.floor(Math.min(maxHeight / (this.boardSize + extra.y), maxWidth / (this.boardSize + extra.x))));
-        if(!roomUnchanged){
-            const now = performance.now();
-            const shrink = this.lastShrink;
-            const growsBack = cellSize > currentCellSize && !!shrink && now - shrink.at < Game.FIT_GROW_BACK_WINDOW && this.lastWindowResizeAt < shrink.at
-                && shrink.roomBefore.boardSize === this.boardSize && shrink.roomBefore.extraX === extra.x && shrink.roomBefore.extraY === extra.y
-                && Math.abs(maxWidth - shrink.roomBefore.width) < Game.FIT_ROOM_THRESHOLD && Math.abs(maxHeight - shrink.roomBefore.height) < Game.FIT_ROOM_THRESHOLD;
-            if(growsBack)
-                cellSize = currentCellSize; //stays at the smaller size, which fits both rooms
-            else if(cellSize < currentCellSize && fitted && Math.abs(maxHeight - fitted.height) < Game.FIT_ROOM_THRESHOLD)
-                this.lastShrink = { at: now, roomBefore: fitted }; //only a shrink the width alone caused (a scrollbar): never the status bar's height flickering
-            this.fittedRoom = { width: maxWidth, height: maxHeight, boardSize: this.boardSize, extraX: extra.x, extraY: extra.y };
+        let cellSize: number;
+        if(document.body.classList.contains('mobile_version')){
+            //[BGA] mobile: its room never follows what is above the column (computeMobileCellSize), so nothing the board does moves
+            //it and the desktop's jitter guards have nothing to guard; dropped, so a switch back to desktop computes afresh
+            cellSize = this.computeMobileCellSize(maxWidth, extra, zoom, borders);
+            this.fittedRoom = null;
+            this.lastShrink = null;
+        }
+        else{
+            const columnTop = (this.columnElement ?? this.boardElement).getBoundingClientRect().top + window.scrollY; //on the page, in screen px
+            const maxHeight = (window.innerHeight - columnTop - Game.BOARD_VIEWPORT_MARGIN) / zoom - borders;
+            const fitted = this.fittedRoom;
+            const roomUnchanged = !!fitted && fitted.boardSize === this.boardSize && fitted.extraX === extra.x && fitted.extraY === extra.y && currentCellSize > 0
+                && Math.abs(maxWidth - fitted.width) < Game.FIT_ROOM_THRESHOLD && Math.abs(maxHeight - fitted.height) < Game.FIT_ROOM_THRESHOLD
+                && (currentCellSize * (this.boardSize + extra.x) <= maxWidth + 0.5 || currentCellSize <= Game.MIN_BOARD_CELL_SIZE); //a board too wide for the container always shrinks
+            cellSize = roomUnchanged ? currentCellSize : Math.max(Game.MIN_BOARD_CELL_SIZE, Math.floor(Math.min(maxHeight / (this.boardSize + extra.y), maxWidth / (this.boardSize + extra.x))));
+            if(!roomUnchanged){
+                const now = performance.now();
+                const shrink = this.lastShrink;
+                const growsBack = cellSize > currentCellSize && !!shrink && now - shrink.at < Game.FIT_GROW_BACK_WINDOW && this.lastWindowResizeAt < shrink.at
+                    && shrink.roomBefore.boardSize === this.boardSize && shrink.roomBefore.extraX === extra.x && shrink.roomBefore.extraY === extra.y
+                    && Math.abs(maxWidth - shrink.roomBefore.width) < Game.FIT_ROOM_THRESHOLD && Math.abs(maxHeight - shrink.roomBefore.height) < Game.FIT_ROOM_THRESHOLD;
+                if(growsBack)
+                    cellSize = currentCellSize; //stays at the smaller size, which fits both rooms
+                else if(cellSize < currentCellSize && fitted && Math.abs(maxHeight - fitted.height) < Game.FIT_ROOM_THRESHOLD)
+                    this.lastShrink = { at: now, roomBefore: fitted }; //only a shrink the width alone caused (a scrollbar): never the status bar's height flickering
+                this.fittedRoom = { width: maxWidth, height: maxHeight, boardSize: this.boardSize, extraX: extra.x, extraY: extra.y };
+            }
         }
         if(this.boardElement.style.getPropertyValue('--cell-size') !== cellSize + 'px')
             this.boardElement.style.setProperty('--cell-size', cellSize + 'px');
@@ -301,6 +313,32 @@ export class BoardHandler {
             this.contentsCenterY = null;
             this.centerContents(false);
         }
+    }
+
+    /**
+     * [BGA] The board's spot size in BGA's mobile layout, from room that nothing shown above the board can take (BGA's "ran out of
+     * time" panel, tall player panels used to shrink it to MIN_BOARD_CELL_SIZE): such a panel moves the board down and the page
+     * scrolls. Portrait (the window no wider than tall): the container's width alone. Landscape: the window's height minus only the
+     * fixed part above the board (BGA's top bar, the status bar's reserved height and the gap under it, Game.scss's
+     * --status-bar-reserved-height and --above-board-gap on the container, screen px) and BOARD_VIEWPORT_MARGIN, never wider than
+     * the container. The height is the window's stable one (BackgroundHandler.getStableViewportHeight), so an address bar showing
+     * or hiding never resizes the board. maxWidth and borders in the board's own px, zoom BGA's measured scaling; extra the
+     * column's spans (readColumnExtraSpans). None of it follows the board's size, so it needs no jitter guard
+     */
+    private computeMobileCellSize(maxWidth: number, extra: { x: number; y: number; }, zoom: number, borders: number): number {
+        const widthFit = maxWidth / (this.boardSize + extra.x);
+        if(window.innerWidth <= window.innerHeight)
+            return Math.max(Game.MIN_BOARD_CELL_SIZE, Math.floor(widthFit));
+
+        const container = this.getContainerElement();
+        const containerStyle = container ? getComputedStyle(container) : null;
+        const read = (name: string): number => { const value = parseFloat(containerStyle?.getPropertyValue(name) ?? ''); return value >= 0 ? value : 0; };
+        const topBar = document.getElementById('topbar');
+        const topBarHeight = topBar ? topBar.getBoundingClientRect().height : 0; //screen px, outside BGA's zoom
+        const viewportHeight = this.game.backgroundHandler?.getStableViewportHeight() || window.innerHeight;
+        const fixedAbove = topBarHeight + read('--status-bar-reserved-height') + read('--above-board-gap');
+        const maxHeight = (viewportHeight - fixedAbove - Game.BOARD_VIEWPORT_MARGIN) / zoom - borders;
+        return Math.max(Game.MIN_BOARD_CELL_SIZE, Math.floor(Math.min(maxHeight / (this.boardSize + extra.y), widthFit)));
     }
 
     //#nexo-board-container: the game area's column the board is centred in, whose width alone (never its height) sizes the board

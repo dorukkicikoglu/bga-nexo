@@ -901,3 +901,14 @@ Deploy `modules/php/States/PlaceTowers.php`. No client change. Kick a player (or
 - [ ] Zombie on the very first turn: its first tower is at the centre, any others next to it or to each other.
 - [ ] A zombie with no valid move still passes automatically (PASSED stamp), and the game still ends after two passes in a row.
 - [ ] A real player's turns are unchanged.
+
+## After M1: mobile board size ignores panels above it
+
+Deploy `modules/js/Game.js` and `nexo.css`. No server change. Check in a phone emulator (Chrome DevTools device mode, BGA's mobile layout: `body.mobile_version`), then on desktop.
+
+- [ ] Portrait (e.g. 390 x 844): the board fills the game area's width (avatars just inside the sides), as before. The page may scroll a little if the board is taller than the room under the status bar.
+- [ ] Portrait, something tall above the board (the "player ran out of time" panel: let a player's clock run out; or add height above the board from the console, `document.getElementById('page-title').style.paddingBottom = '300px'`): the board keeps its size and moves down; the page scrolls. Remove it: the board moves back up, same size.
+- [ ] Landscape (e.g. 844 x 390, still `mobile_version`): the board fits the window's height under BGA's top bar and a 73px status bar (plus 13px and 10px), never wider than the game area. With the console padding above, it keeps its size and moves down.
+- [ ] Landscape: scrolling so the address bar hides and shows (real phone) never resizes the board.
+- [ ] Rotating portrait to landscape and back refits the board each time.
+- [ ] Desktop: the board sizes exactly as before (window height under the status bar), and a resize between desktop and BGA's mobile layout still refits it.

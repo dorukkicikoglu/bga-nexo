@@ -310,7 +310,9 @@ html.hide-stack-heights .tower-height-number {
 
 .mobile_version #nexo-board-container {
   --below-board-gap-share: 50;
-  padding-top: calc((13px + max(0px, 73px - var(--status-bar-height, 73px))) / var(--bga-game-zoom, 1));
+  --above-board-gap: 13px;
+  --status-bar-reserved-height: 73px;
+  padding-top: calc((var(--above-board-gap) + max(0px, var(--status-bar-reserved-height) - var(--status-bar-height, var(--status-bar-reserved-height)))) / var(--bga-game-zoom, 1));
 }
 
 #nexo-board-container, #nexo-board-container *, #nexo-top-bar, #nexo-top-bar * {
