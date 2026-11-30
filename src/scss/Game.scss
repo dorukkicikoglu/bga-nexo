@@ -398,7 +398,7 @@ $board-top-band-ratio: $top-bar-avatar-ratio * (1 - $top-bar-avatar-outside-y) +
 $top-bar-passed-stamp-font-ratio: 0.11; //the PASSED stamp's font size (11px on a 100px spot)
 //[BGA] BGA's mobile layout only (.mobile_version, like $top-bar-stack-mobile-scale; hidden on desktop): the reserve's count under
 //the stacks, "--- 25 Discs ---", as wide as the stacks, in the player's color ($top-bar-score-colors), lines from ::before / ::after
-$reserve-count-font-ratio: 0.15; //its font size, in spots (about 8.5px on screen on a 375px phone)
+$reserve-count-font-ratio: 0.18; //its font size, in spots (about 10px on screen on a 375px phone; 0.15 until 2026-11-30)
 $reserve-count-top-gap-ratio: 0.02; //between the stacks' bottom edge and the label, in spots
 $reserve-count-line-width: 2px; //the lines' thickness, in the game area's px (about 1 screen px through BGA's phone scaling)
 $reserve-count-line-gap: 0.4em; //between the text and each line

@@ -1399,7 +1399,7 @@ html.nexo-saved-board-view #nexo-top-bar .top-bar-score-preview {
   pointer-events: none;
   font-family: "Roboto", Arial, sans-serif;
   font-weight: 500;
-  font-size: calc(var(--top-bar-cell) * 0.15);
+  font-size: calc(var(--top-bar-cell) * 0.18);
   line-height: 1;
   white-space: nowrap;
 }
