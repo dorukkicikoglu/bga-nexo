@@ -890,3 +890,14 @@ Deploy `modules/js/Game.js` and `nexo.css`. No server change. Check on a phone (
 - [ ] Tapping a player's area: the touch tooltip opens just under the label, not over it.
 - [ ] PASSED stamp (`gameui.debug_passAnim(2)`): still centred on the stacks; the label stays under them.
 - [ ] Desktop: no label, and the stacks and the top bar look exactly as before.
+
+## After M1: zombie places several towers
+
+Deploy `modules/php/States/PlaceTowers.php`. No client change. Kick a player (or let their timer run out until they become a zombie) at several points of a game.
+
+- [ ] Over a few zombie turns, the number of towers per turn varies, from 1 up to 5 (fewer when the zombie's reserve is lower, or when fewer spots are open); its log rows show several towers, replacements among them.
+- [ ] Never more than 5 discs in a turn, nor more than its reserve: check the reserve stacks and the log row's heights.
+- [ ] Its turns stay within the 5x5 grid and connected; no turn is refused (no error in the log, the game moves on to the other player).
+- [ ] Zombie on the very first turn: its first tower is at the centre, any others next to it or to each other.
+- [ ] A zombie with no valid move still passes automatically (PASSED stamp), and the game still ends after two passes in a row.
+- [ ] A real player's turns are unchanged.

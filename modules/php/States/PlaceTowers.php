@@ -91,26 +91,69 @@ class PlaceTowers extends GameState
 
     /**
      * This method is called each time it is the turn of a player who has quit the game (= "zombie" player).
-     * Zombie level 1: like a real player's clicks, a random legal spot (an empty spot or an enemy tower it can replace),
-     * then a random legal height for it, and the turn is confirmed with that single tower.
+     * Zombie level 1: like a real player's clicks, a random number of towers (1 to the discs it may use this turn, each tower
+     * taking at least one), each on a random spot among the ones open after the towers before it (an empty spot next to the
+     * board or to a tower drafted this turn, or an enemy tower the discs still free can replace), then random heights within
+     * the discs left, and the turn is confirmed through actPlaceTowers, which checks every rule like a real player's turn.
+     * With fewer spots open than drawn, it places on as many as there are.
      */
     function zombie(int $playerId) {
         $board = $this->game->tableManager->getBoard();
-        $maxHeight = min(MAX_TOWER_HEIGHT, $this->game->tableManager->getDiscsLeftThisTurn($this->game->tableManager->getReserve($playerId)));
-
-        $heightsBySpot = [];
-        foreach(NEXOTableManager::getLegalNewSpots($board) as $spot)
-            $heightsBySpot[NEXOTableManager::cellKey($spot['x'], $spot['y'])] = range(MIN_TOWER_HEIGHT, $maxHeight);
-        foreach(NEXOTableManager::getReplaceableTowers($board, $playerId, $maxHeight) as $tower)
-            $heightsBySpot[NEXOTableManager::cellKey($tower['x'], $tower['y'])] = range($tower['height'] + 1, $maxHeight);
-
-        if(empty($heightsBySpot) || $maxHeight < MIN_TOWER_HEIGHT) //never expected: NextPlayer passes for a player with no valid move
+        $discsThisTurn = $this->game->tableManager->getDiscsLeftThisTurn($this->game->tableManager->getReserve($playerId));
+        if($discsThisTurn < MIN_TOWER_HEIGHT) //never expected: NextPlayer passes for a player with no valid move
             return NextPlayer::class;
 
-        $spotKey = $this->getRandomZombieChoice(array_keys($heightsBySpot));
-        $height = (int) $this->getRandomZombieChoice($heightsBySpot[$spotKey]);
-        [$x, $y] = array_map('intval', explode(',', $spotKey));
+        $towerCount = (int) $this->getRandomZombieChoice(range(1, $discsThisTurn));
 
-        return $this->actPlaceTowers([['x' => $x, 'y' => $y, 'height' => $height]], $playerId);
+        //the spots, one at a time: "x,y" => the lowest height it takes (1, or the enemy height + 1), in the order drafted
+        $minHeights = [];
+        $draftBoard = $board; //the board plus the new towers drafted so far: they open spots and move the grid's bounds
+        while(count($minHeights) < $towerCount){
+            $freeDiscs = $discsThisTurn - array_sum($minHeights);
+            if($freeDiscs < MIN_TOWER_HEIGHT)
+                break;
+
+            $choices = [];
+            foreach(NEXOTableManager::getLegalNewSpots($draftBoard) as $spot)
+                $choices[NEXOTableManager::cellKey($spot['x'], $spot['y'])] = MIN_TOWER_HEIGHT;
+            foreach(NEXOTableManager::getReplaceableTowers($board, $playerId, $freeDiscs) as $tower){
+                $towerKey = NEXOTableManager::cellKey($tower['x'], $tower['y']);
+                if(!isset($minHeights[$towerKey])) //a spot is used once a turn
+                    $choices[$towerKey] = $tower['height'] + 1;
+            }
+            if(empty($choices))
+                break;
+
+            $spotKey = (string) $this->getRandomZombieChoice(array_keys($choices));
+            $minHeights[$spotKey] = $choices[$spotKey];
+            if(!isset($board[$spotKey])){
+                [$x, $y] = array_map('intval', explode(',', $spotKey));
+                $draftBoard[$spotKey] = ['x' => $x, 'y' => $y, 'player_id' => $playerId, 'height' => MIN_TOWER_HEIGHT];
+            }
+        }
+
+        if(empty($minHeights)) //never expected: NextPlayer passes for a player with no valid move
+            return NextPlayer::class;
+
+        //the heights, the towers taken in random order so none is favoured: each a random height from its lowest up to what
+        //the discs not yet given out allow
+        $heights = $minHeights;
+        $spareDiscs = $discsThisTurn - array_sum($minHeights);
+        $unsetKeys = array_keys($minHeights);
+        while(!empty($unsetKeys)){
+            $spotKey = (string) $this->getRandomZombieChoice($unsetKeys);
+            $unsetKeys = array_values(array_diff($unsetKeys, [$spotKey]));
+
+            $heights[$spotKey] = (int) $this->getRandomZombieChoice(range($minHeights[$spotKey], min(MAX_TOWER_HEIGHT, $minHeights[$spotKey] + $spareDiscs)));
+            $spareDiscs -= $heights[$spotKey] - $minHeights[$spotKey];
+        }
+
+        $placements = [];
+        foreach($heights as $spotKey => $height){
+            [$x, $y] = array_map('intval', explode(',', (string) $spotKey));
+            $placements[] = ['x' => $x, 'y' => $y, 'height' => $height];
+        }
+
+        return $this->actPlaceTowers($placements, $playerId);
     }
 }
