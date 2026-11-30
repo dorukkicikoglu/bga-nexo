@@ -2936,18 +2936,6 @@ BackgroundHandler.FLOATING_BUTTONS_REMEASURE_DELAYS = [300, 1000, 2500];
 BackgroundHandler.ADDRESS_BAR_MAX_HEIGHT = 160;
 BackgroundHandler.instance = null; //guards against second layers if the game sets its UI up again
 
-/**
- * [BGA] "Confirm anyway?" (PlaceTowers.confirmClicked): when the player confirms a turn with discs still placeable, a small card
- * opens under the board's confirm button instead of sending it: "You haven't placed all your discs. Confirm anyway?", then
- * one line of two buttons, "Cancel" (closes) on the left and "Confirm" (sends the turn) on the right. Our own card, not BGA's confirmationDialog. It lives in <body>,
- * position fixed, outside BGA's mobile scaling (real screen px), over the board's discs and over the status bar (z-index 948,
- * later in <body>), and never moves the page's layout. Its place is measured on screen from the confirm button (found again
- * by BoardHandler.getConfirmButton, the board rebuilds its controls on every draft change): below it, else above it, and
- * kept inside the game area and the viewport (below a fixed BGA top bar), with an arrow at the button; measured again on
- * scroll and resize. Closed by "Cancel", a pointer down outside it (not on the confirm button: a second press of it
- * confirms), Escape, and by PlaceTowers on any draft change, on sending the turn and on leaving the state. One at a time.
- * The anchor gap and the edge margin come from Game.scss (--confirm-popover-anchor-gap, --confirm-popover-edge-margin)
- */
 class ConfirmPopover {
     constructor(game) {
         this.game = game;
@@ -3060,9 +3048,12 @@ class ConfirmPopover {
         const popoverStyle = getComputedStyle(this.popoverElement);
         const gap = parseFloat(popoverStyle.getPropertyValue('--confirm-popover-anchor-gap')) || 0;
         const margin = parseFloat(popoverStyle.getPropertyValue('--confirm-popover-edge-margin')) || 0;
-        const anchorRect = anchor.getBoundingClientRect();
-        const width = this.popoverElement.offsetWidth;
-        const height = this.popoverElement.offsetHeight;
+        //everything below in screen px; the card's own left and top are in its own px, so a zoom on body or html divides them back
+        const popoverZoom = ConfirmPopover.getEffectiveZoom(this.popoverElement);
+        const anchorRect = ConfirmPopover.getScreenRect(anchor);
+        const popoverRect = ConfirmPopover.getScreenRect(this.popoverElement);
+        const width = popoverRect.width;
+        const height = popoverRect.height;
         const viewportWidth = document.documentElement.clientWidth; //leaves out a vertical scrollbar, which innerWidth counts
         const viewportHeight = window.innerHeight;
         const minTop = this.getMinTop(margin);
@@ -3074,7 +3065,8 @@ class ConfirmPopover {
         const top = Math.max(minTop, Math.min(placement === 'below' ? belowTop : aboveTop, viewportHeight - margin - height));
         let minLeft = margin;
         let maxLeft = viewportWidth - margin - width;
-        const gameAreaRect = this.game.bga.gameArea.getElement()?.getBoundingClientRect();
+        const gameArea = this.game.bga.gameArea.getElement();
+        const gameAreaRect = gameArea ? ConfirmPopover.getScreenRect(gameArea) : null;
         if (gameAreaRect) {
             const areaMinLeft = Math.max(minLeft, gameAreaRect.left + margin);
             const areaMaxLeft = Math.min(maxLeft, gameAreaRect.right - margin - width);
@@ -3085,19 +3077,76 @@ class ConfirmPopover {
         }
         const centerX = anchorRect.left + anchorRect.width / 2;
         const left = Math.max(minLeft, Math.min(centerX - width / 2, maxLeft));
-        this.popoverElement.style.left = `${left}px`;
-        this.popoverElement.style.top = `${top}px`;
+        this.popoverElement.style.left = `${left / popoverZoom}px`;
+        this.popoverElement.style.top = `${top / popoverZoom}px`;
         this.popoverElement.setAttribute('data-placement', placement);
-        this.popoverElement.style.setProperty('--confirm-popover-arrow-offset', `${Math.max(16, Math.min(width - 16, centerX - left))}px`);
+        this.popoverElement.style.setProperty('--confirm-popover-arrow-offset', `${Math.max(16, Math.min(width - 16, centerX - left)) / popoverZoom}px`);
     }
     //the card never goes under BGA's top bar when it is fixed (it paints over everything on mobile)
     getMinTop(margin) {
         const topBar = document.getElementById('topbar');
         if (!topBar || getComputedStyle(topBar).position !== 'fixed')
             return margin;
-        return Math.max(margin, topBar.getBoundingClientRect().bottom + margin);
+        return Math.max(margin, ConfirmPopover.getScreenRect(topBar).bottom + margin);
+    }
+    //an element's rect in screen px, whichever zoom model the engine runs: in the legacy one (WebKit) the rect is multiplied back
+    //by the element's effective zoom, its position and its size each only if the engine divides them
+    static getScreenRect(element) {
+        const rect = element.getBoundingClientRect();
+        const model = ConfirmPopover.getZoomRectModel();
+        if (!model.positionDivided && !model.sizeDivided)
+            return rect;
+        const zoom = ConfirmPopover.getEffectiveZoom(element);
+        const positionScale = model.positionDivided ? zoom : 1;
+        const sizeScale = model.sizeDivided ? zoom : 1;
+        return new DOMRect(rect.left * positionScale, rect.top * positionScale, rect.width * sizeScale, rect.height * sizeScale);
+    }
+    //the product of the zoom of the element and of every ancestor up to <html> (1 where there is none)
+    static getEffectiveZoom(element) {
+        let zoom = 1;
+        for (let node = element; node; node = node.parentElement) {
+            const value = getComputedStyle(node).getPropertyValue('zoom').trim();
+            const factor = parseFloat(value) / (value.endsWith('%') ? 100 : 1);
+            if (factor > 0)
+                zoom *= factor;
+        }
+        return zoom;
+    }
+    //tested once: a 10px box 10px from its parent's left edge, inside a zoom: 2 box, against the same box with no zoom, both in
+    //one host. A screen-px engine measures the zoomed one twice as far and twice as wide; the legacy model measures it the same
+    //as the plain one, for its offset and, where it divides sizes too, its width. Comparing the two (never a fixed number) keeps
+    //the test right under a zoom on body or html. No zoom support (an older Firefox): nothing to correct
+    static getZoomRectModel() {
+        if (ConfirmPopover.zoomRectModel)
+            return ConfirmPopover.zoomRectModel;
+        if (typeof CSS === 'undefined' || !CSS.supports?.('zoom', '2'))
+            return ConfirmPopover.zoomRectModel = { positionDivided: false, sizeDivided: false };
+        const boxStyle = 'position: absolute; left: 10px; top: 0px; width: 10px; height: 1px;';
+        const host = document.createElement('div');
+        host.style.cssText = 'position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; visibility: hidden; pointer-events: none;';
+        const plainBox = document.createElement('div');
+        plainBox.style.cssText = boxStyle;
+        const zoomed = document.createElement('div');
+        zoomed.style.cssText = 'position: absolute; left: 0px; top: 0px; zoom: 2;';
+        const zoomedBox = document.createElement('div');
+        zoomedBox.style.cssText = boxStyle;
+        zoomed.appendChild(zoomedBox);
+        host.append(plainBox, zoomed);
+        document.body.appendChild(host);
+        const hostRect = host.getBoundingClientRect();
+        const plainRect = plainBox.getBoundingClientRect();
+        const zoomedRect = zoomed.getBoundingClientRect();
+        const zoomedBoxRect = zoomedBox.getBoundingClientRect();
+        host.remove();
+        const isDivided = (zoomedValue, plainValue) => plainValue > 0 && zoomedValue / plainValue < 1.5; //1 legacy, 2 screen px
+        ConfirmPopover.zoomRectModel = {
+            positionDivided: isDivided(zoomedBoxRect.left - zoomedRect.left, plainRect.left - hostRect.left),
+            sizeDivided: isDivided(zoomedBoxRect.width, plainRect.width),
+        };
+        return ConfirmPopover.zoomRectModel;
     }
 }
+ConfirmPopover.zoomRectModel = null;
 
 /**
  *------
