@@ -22,6 +22,7 @@ Per-milestone BGA Studio test checklists live in `.claude/TESTING.md`. The curre
 ## Reference project: Riviera
 
 `reference/` (inside this repo, gitignored and excluded from SFTP upload, like `misc/psd/`, the Photoshop sources) holds my previous BGA games, each with its own git history and `.claude/` docs: `reference/riviera/` (Riviera, the model for everything: `reference/riviera/.claude/CLAUDE.md`, `SPEC.md`, `TESTING.md`, `plans/`) and `reference/yaxha/` (Yaxha, the model for the dynamic grid only, not its look: `src/PyramidHandler.ts`, see Layout > Board). **Treat both as read-only.**
+**Scratch files go in `reference/scratch/`** (create it if needed): test pages, headless screenshots, measuring scripts and any other throwaway file, never the project root or anywhere else in the repo. Being under `reference/`, it is never committed or uploaded (`/reference` in `.gitignore`, `reference/**` in the SFTP ignore list). It is the one writable place under `reference/`: everything else there, `reference/riviera/` and `reference/yaxha/` included, stays read-only.
 **Nexo must be built to look like Riviera's code.** Before creating any file, open the Riviera equivalent and copy its structure, naming, and patterns. When in doubt, do what Riviera does. When Riviera does something a particular way, its `.claude/CLAUDE.md` usually says why; read that before deviating.
 
 Mirror these specifically:
