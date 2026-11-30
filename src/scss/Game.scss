@@ -396,6 +396,12 @@ $top-bar-stack-mobile-scale: 1.2;
 //the band over the grid: as tall as the avatar's part inside the board, which is taller than the stacks
 $board-top-band-ratio: $top-bar-avatar-ratio * (1 - $top-bar-avatar-outside-y) + 0.015;
 $top-bar-passed-stamp-font-ratio: 0.11; //the PASSED stamp's font size (11px on a 100px spot)
+//[BGA] BGA's mobile layout only (.mobile_version, like $top-bar-stack-mobile-scale; hidden on desktop): the reserve's count under
+//the stacks, "--- 25 Discs ---", as wide as the stacks, in the player's color ($top-bar-score-colors), lines from ::before / ::after
+$reserve-count-font-ratio: 0.15; //its font size, in spots (about 8.5px on screen on a 375px phone)
+$reserve-count-top-gap-ratio: 0.02; //between the stacks' bottom edge and the label, in spots
+$reserve-count-line-width: 2px; //the lines' thickness, in the game area's px (about 1 screen px through BGA's phone scaling)
+$reserve-count-line-gap: 0.4em; //between the text and each line
 //the active player's avatar (Game.setActivePlayer): a soft outer glow, no ring, in the player's own color (--player-color, set inline
 //from gamedatas by PlayerHandler), breathing slowly between its low and high values (none with reduced motion)
 $top-bar-active-glow-duration: 0.3s; //fading in and out as the turn passes
@@ -1263,7 +1269,19 @@ html.nexo-saved-board-view{
     .passed-stamp{ @include passed-stamp-look(calc(var(--top-bar-cell) * #{$top-bar-passed-stamp-font-ratio})); position: absolute; left: 50%; top: 50%; translate: -50% -50%; rotate: -6deg;
         opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0.3s; }
     &[data-passed="true"] .passed-stamp{ opacity: 1; visibility: visible; }
+    //[BGA] the reserve's count under the stacks (PlayerHandler.updateReserveCount), mobile only: out of the flow, exactly the row's
+    //width (the stacks', empty slots included), a flex row whose lines (::before, ::after) share the room left by the text, so the
+    //text stays centred whatever the number. Within the board's top band and its edge padding, so it covers no spot
+    .reserve-count-label{ display: none; position: absolute; left: 0px; right: 0px; top: calc(100% + var(--top-bar-cell) * #{$reserve-count-top-gap-ratio});
+        align-items: center; gap: $reserve-count-line-gap; pointer-events: none;
+        font-family: $top-bar-score-font-family; font-weight: $top-bar-score-font-weight; font-size: calc(var(--top-bar-cell) * #{$reserve-count-font-ratio}); line-height: 1; white-space: nowrap;
+        &::before, &::after{ content: ""; flex: 1 1 0px; min-width: 0px; height: $reserve-count-line-width; border-radius: $reserve-count-line-width; background-color: currentColor; }
+        .reserve-count-text{ flex: none; } }
+    @each $name, $color in $top-bar-score-colors {
+        &[data-disc-color="#{$name}"] .reserve-count-label{ color: $color; }
+    }
 }
+.mobile_version .top-bar-player .reserve-count-label{ display: flex; }
 
 //[BGA] a pass (PlayerHandler.animatePass): the PASSED stamp scaled up, centred on the screen with the player's name above
 //it, then flown onto the top bar's stamp by its transform (which holds the -6deg rotation too). Fixed in <body>, outside

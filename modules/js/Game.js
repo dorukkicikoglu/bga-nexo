@@ -1626,6 +1626,7 @@ class PlayerHandler {
             <img class="top-bar-avatar" alt="">
             <div class="player-board-reserve-row">
                 <div class="reserve-stacks"></div>
+                <div class="reserve-count-label"><span class="reserve-count-text"></span></div>
                 <div class="passed-stamp"><i class="fa6 fa-forward"></i>${_('Passed')}</div>
             </div>
         `;
@@ -1642,6 +1643,7 @@ class PlayerHandler {
             avatar.src = url;
         //each stack is a .nexo-tower box (Game.scss .reserve-stack) holding its discs, bottom first, like a tower
         this.reserveStacksElement = this.sideElement.querySelector('.reserve-stacks');
+        this.reserveCountTextElement = this.sideElement.querySelector('.reserve-count-text');
         const discColor = this.game.getDiscColor(this.playerID);
         for (let stackIndex = 0; stackIndex < PlayerHandler.RESERVE_STACK_COUNT; stackIndex++) {
             const stack = document.createElement('div');
@@ -1678,7 +1680,7 @@ class PlayerHandler {
                 for (let level = 0; level < this.getStackHeight(stackIndex); level++)
                     this.addStackDisc(stackIndex);
             });
-        this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
+        this.updateReserveCount();
     }
     //a turn's tower takes count discs, one at a time, each from the top of the rightmost stack that has any. Returns where each
     //was on screen, in the order taken (Game.animateTowerSlide starts the tower's discs there, bottom disc first), measured
@@ -1694,7 +1696,7 @@ class PlayerHandler {
             disc.remove();
         }
         this.reserve = Math.max(0, this.reserve - count);
-        this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
+        this.updateReserveCount();
         return takenRects;
     }
     //a replaced tower's count discs come back, one at a time, each onto the top of the leftmost stack with room. Returns the new
@@ -1712,8 +1714,14 @@ class PlayerHandler {
             addedDiscs.push(disc);
         }
         this.reserve += count;
-        this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
+        this.updateReserveCount();
         return addedDiscs;
+    }
+    //the reserve's count, wherever it shows: the tooltip and, on mobile, the label under the stacks. Both read this.reserve, set
+    //by setReserve(), takeDiscs() and addDiscs(), so they change together with the stacks
+    updateReserveCount() {
+        this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
+        this.reserveCountTextElement.textContent = (this.reserve === 1) ? _('1 Disc') : _('${n} Discs').replace('${n}', this.reserve.toString());
     }
     //how many discs stack stackIndex holds for the current reserve: stacks fill left to right
     getStackHeight(stackIndex) {
@@ -2516,7 +2524,8 @@ class TooltipHandler {
             this.placeTouchTooltip();
         });
     }
-    //its top on the side's bottom edge, its arrow over the reserve's centre, shifted sideways only to stay inside the board's width
+    //its top on the side's bottom edge (or the reserve count label's, mobile only, which reaches a little below it), its arrow over
+    //the reserve's centre, shifted sideways only to stay inside the board's width
     placeTouchTooltip() {
         const element = this.touchTooltip?.element;
         const side = this.touchTooltipSide;
@@ -2532,7 +2541,8 @@ class TooltipHandler {
         const maxLeft = Math.max(minLeft, boardRect.right - TooltipHandler.TOUCH_TOOLTIP_EDGE_MARGIN - width);
         const left = Math.min(maxLeft, Math.max(minLeft, anchorX - width / 2));
         element.style.left = `${left}px`;
-        element.style.top = `${sideRect.bottom}px`;
+        const countLabelBottom = side.querySelector('.reserve-count-label')?.getBoundingClientRect().bottom ?? 0; //0 when hidden (desktop)
+        element.style.top = `${Math.max(sideRect.bottom, countLabelBottom)}px`;
         const connector = element.querySelector('.dijitTooltipConnector');
         const connectorWidth = connector.getBoundingClientRect().width;
         const arrowLeft = Math.min(width - TooltipHandler.TOUCH_TOOLTIP_ARROW_MARGIN - connectorWidth, Math.max(TooltipHandler.TOUCH_TOOLTIP_ARROW_MARGIN, anchorX - left - connectorWidth / 2));

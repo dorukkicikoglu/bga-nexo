@@ -152,7 +152,8 @@ export class TooltipHandler{
         });
     }
 
-    //its top on the side's bottom edge, its arrow over the reserve's centre, shifted sideways only to stay inside the board's width
+    //its top on the side's bottom edge (or the reserve count label's, mobile only, which reaches a little below it), its arrow over
+    //the reserve's centre, shifted sideways only to stay inside the board's width
     private placeTouchTooltip(): void {
         const element = this.touchTooltip?.element;
         const side = this.touchTooltipSide;
@@ -170,7 +171,8 @@ export class TooltipHandler{
         const maxLeft = Math.max(minLeft, boardRect.right - TooltipHandler.TOUCH_TOOLTIP_EDGE_MARGIN - width);
         const left = Math.min(maxLeft, Math.max(minLeft, anchorX - width / 2));
         element.style.left = `${left}px`;
-        element.style.top = `${sideRect.bottom}px`;
+        const countLabelBottom = side.querySelector('.reserve-count-label')?.getBoundingClientRect().bottom ?? 0; //0 when hidden (desktop)
+        element.style.top = `${Math.max(sideRect.bottom, countLabelBottom)}px`;
 
         const connector = element.querySelector('.dijitTooltipConnector') as HTMLElement;
         const connectorWidth = connector.getBoundingClientRect().width;

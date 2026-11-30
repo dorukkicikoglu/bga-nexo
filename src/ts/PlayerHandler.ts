@@ -20,6 +20,7 @@ export class PlayerHandler{
 
     private sideElement: HTMLDivElement; //this player's side on the board's top edge: avatar, reserve stacks, PASSED stamp
     private reserveStacksElement: HTMLDivElement;
+    private reserveCountTextElement: HTMLSpanElement; //[BGA] the "25 Discs" label under the stacks (Game.scss: mobile only)
     private scoreValueElement: HTMLSpanElement; //[BGA] this player's number in the scoreboard at the board's top centre
     private scorePreviewElement: HTMLSpanElement; //[BGA] its "would be" score while the active player drafts, on its outer side
     private score: number;
@@ -49,6 +50,7 @@ export class PlayerHandler{
             <img class="top-bar-avatar" alt="">
             <div class="player-board-reserve-row">
                 <div class="reserve-stacks"></div>
+                <div class="reserve-count-label"><span class="reserve-count-text"></span></div>
                 <div class="passed-stamp"><i class="fa6 fa-forward"></i>${_('Passed')}</div>
             </div>
         `;
@@ -67,6 +69,7 @@ export class PlayerHandler{
 
         //each stack is a .nexo-tower box (Game.scss .reserve-stack) holding its discs, bottom first, like a tower
         this.reserveStacksElement = this.sideElement.querySelector('.reserve-stacks');
+        this.reserveCountTextElement = this.sideElement.querySelector('.reserve-count-text');
         const discColor = this.game.getDiscColor(this.playerID);
         for(let stackIndex = 0; stackIndex < PlayerHandler.RESERVE_STACK_COUNT; stackIndex++){
             const stack = document.createElement('div');
@@ -106,7 +109,7 @@ export class PlayerHandler{
                 for(let level = 0; level < this.getStackHeight(stackIndex); level++)
                     this.addStackDisc(stackIndex);
             });
-        this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
+        this.updateReserveCount();
     }
 
     //a turn's tower takes count discs, one at a time, each from the top of the rightmost stack that has any. Returns where each
@@ -123,7 +126,7 @@ export class PlayerHandler{
             disc.remove();
         }
         this.reserve = Math.max(0, this.reserve - count);
-        this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
+        this.updateReserveCount();
         return takenRects;
     }
 
@@ -142,8 +145,15 @@ export class PlayerHandler{
             addedDiscs.push(disc);
         }
         this.reserve += count;
-        this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
+        this.updateReserveCount();
         return addedDiscs;
+    }
+
+    //the reserve's count, wherever it shows: the tooltip and, on mobile, the label under the stacks. Both read this.reserve, set
+    //by setReserve(), takeDiscs() and addDiscs(), so they change together with the stacks
+    private updateReserveCount(): void {
+        this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
+        this.reserveCountTextElement.textContent = (this.reserve === 1) ? _('1 Disc') : _('${n} Discs').replace('${n}', this.reserve.toString());
     }
 
     //how many discs stack stackIndex holds for the current reserve: stacks fill left to right

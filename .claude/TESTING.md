@@ -874,3 +874,15 @@ Deploy `nexo.css`. No server or TS change. Check on a phone (BGA's mobile layout
 - [ ] Phone: the score numbers are the same size and in the same place; with two-digit scores and two-digit "would be" previews (`debug_fillBoard`), nothing touches the stacks.
 - [ ] Phone: the PASSED stamp is centred on the stacks (`gameui.debug_passAnim(2)`), and discs fly off and back onto the stacks exactly.
 - [ ] Desktop: the stacks look exactly as before.
+
+## After M1: disc count under the stacks on mobile
+
+Deploy `modules/js/Game.js` and `nexo.css`. No server change. Check on a phone (BGA's mobile layout), as red and as black, then on desktop.
+
+- [ ] Under each player's reserve stacks: "——— 25 Discs ———" at the start, the text in the player's color (red, or dark for black) with a line on each side in the same color. The lines start and end exactly with the stacks, empty ones included, and the text stays centred for 1-digit and 2-digit counts.
+- [ ] One disc left (`debug_setReserves(1, 1)`): "1 Disc".
+- [ ] Live: on a turn, the mover's count drops as their discs leave the stacks; on a replacement, the opponent's count rises as their discs fly back. After the turn it matches the reserve's tooltip.
+- [ ] It covers no spot, ring or tower of the board's top row (draft along the top row, and use `debug_fillBoard`), and doesn't touch the avatars.
+- [ ] Tapping a player's area: the touch tooltip opens just under the label, not over it.
+- [ ] PASSED stamp (`gameui.debug_passAnim(2)`): still centred on the stacks; the label stays under them.
+- [ ] Desktop: no label, and the stacks and the top bar look exactly as before.
