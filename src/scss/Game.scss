@@ -406,7 +406,15 @@ $reserve-count-top-gap-stack-ratio: 0.16;
 //the board's top edge: about 4px on screen on a 375px phone (3.4px on a 320px phone, 4.5px on a 430px one)
 $reserve-group-mobile-offset-stack-ratio: 0.21;
 $reserve-count-line-width: 2px; //the lines' thickness, in the game area's px (about 1 screen px through BGA's phone scaling)
-$reserve-count-line-gap: 0.4em; //between the text and each line
+$reserve-count-line-gap: 0.4em; //between the text and its line
+//[BGA] mobile: the line's shortest length, a share of --top-bar-stack-cell (about 7px on screen on a 375px phone, 6px on a 320px
+//one, 8px on a 430px one): with less room than this beside the text, no line at all, never a stub
+$reserve-count-line-min-stack-ratio: 0.38;
+$reserve-count-line-duration: 0.2s; //the line growing or shrinking as stacks fill or empty (none with reduced motion)
+//[BGA] mobile: the short fixed line on the avatar's side of the text, a share of --top-bar-stack-cell (about 9px on screen on a
+//375px phone, 7.6px on a 320px one, 10.4px on a 430px one; 0.24 until 2026-11-30); it never grows, and shows only with room for it,
+//the text and the long line's minimum (decided by the label's flex wrap from this same width, no script)
+$reserve-count-short-line-stack-ratio: 0.48;
 //the active player's avatar (Game.setActivePlayer): a soft outer glow, no ring, in the player's own color (--player-color, set inline
 //from gamedatas by PlayerHandler), breathing slowly between its low and high values (none with reduced motion)
 $top-bar-active-glow-duration: 0.3s; //fading in and out as the turn passes
@@ -1274,17 +1282,38 @@ html.nexo-saved-board-view{
     .passed-stamp{ @include passed-stamp-look(calc(var(--top-bar-cell) * #{$top-bar-passed-stamp-font-ratio})); position: absolute; left: 50%; top: 50%; translate: -50% -50%; rotate: -6deg;
         opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0.3s; }
     &[data-passed="true"] .passed-stamp{ opacity: 1; visibility: visible; }
-    //[BGA] the reserve's count under the stacks (PlayerHandler.updateReserveCount), mobile only: out of the flow, exactly the row's
-    //width (the stacks', empty slots included), a flex row whose lines (::before, ::after) share the room left by the text, so the
-    //text stays centred whatever the number. Its gap under the stacks and its line's height (line-height 1: its font size) are
-    //custom properties, so the mobile row (below) can centre the stacks and the label together on the avatar
+    //[BGA] the reserve's count under the stacks (PlayerHandler.updateReserveCount), mobile only: out of the flow, a short fixed line
+    //(the label's ::after) at the avatar end, the text, then a long line (.reserve-count-main::after) towards the centre. The label is
+    //exactly as wide as the stacks holding a disc (--filled-stacks, set by PlayerHandler.updateFilledStacks: a stack with one disc
+    //counts whole), so the long line ends at the last one's outer edge; its width transitions. The text never wraps and may be
+    //wider than the label (it overflows towards the centre). Lines hide by wrapping: a line that doesn't fit goes onto a second flex
+    //line, which the label's clip-path cuts off (the label is one text line tall), so a line is drawn whole or not at all.
+    //Two rows, because a row drops its last items first while the short line must go before the long one:
+    //  - .reserve-count-main (the text, then the long line): the long line's min-width is its minimum length, so it wraps away
+    //    below it and otherwise fills the rest (flex: 1).
+    //  - the label (.reserve-count-main, then the short line; reversed on the left player, so the short line shows at the avatar
+    //    end): .reserve-count-main's flex base is its max-content (text + gap + the long line's minimum), so the short line wraps
+    //    away unless short line + gap + text + gap + minimum fit; then .reserve-count-main fills the label (flex: 1), the text at
+    //    its outer edge.
+    //Its gap under the stacks and its line's height (line-height 1: its font size) are custom properties, so the mobile row
+    //(below) can centre the stacks and the label together on the avatar
     --reserve-count-gap: calc(var(--top-bar-stack-cell) * #{$reserve-count-top-gap-stack-ratio});
     --reserve-count-line-height: calc(var(--top-bar-cell) * #{$reserve-count-font-ratio});
-    .reserve-count-label{ display: none; position: absolute; left: 0px; right: 0px; top: calc(100% + var(--reserve-count-gap));
-        align-items: center; gap: $reserve-count-line-gap; pointer-events: none;
+    .reserve-count-label, .reserve-count-main{ height: var(--reserve-count-line-height); flex-wrap: wrap; align-content: flex-start; align-items: center; column-gap: $reserve-count-line-gap; row-gap: 0px;
+        &::after{ content: ""; height: $reserve-count-line-width; border-radius: $reserve-count-line-width; background-color: currentColor; } }
+    .reserve-count-label{ display: none; position: absolute; top: calc(100% + var(--reserve-count-gap));
+        width: max(0px, calc(var(--filled-stacks, 0) * var(--top-bar-stack-cell) + (var(--filled-stacks, 0) - 1) * var(--reserve-stack-gap)));
+        pointer-events: none;
+        clip-path: inset(0px -100vw); //cuts off the wrapped lines below, never the text overflowing sideways
+        transition: width $reserve-count-line-duration ease;
         font-family: $top-bar-score-font-family; font-weight: $top-bar-score-font-weight; font-size: var(--reserve-count-line-height); line-height: 1; white-space: nowrap;
-        &::before, &::after{ content: ""; flex: 1 1 0px; min-width: 0px; height: $reserve-count-line-width; border-radius: $reserve-count-line-width; background-color: currentColor; }
+        &::after{ flex: none; width: calc(var(--top-bar-stack-cell) * #{$reserve-count-short-line-stack-ratio}); } } //the short line
+    .reserve-count-main{ display: flex; flex: 1 1 auto; min-width: 0px;
+        &::after{ flex: 1 1 0px; min-width: calc(var(--top-bar-stack-cell) * #{$reserve-count-line-min-stack-ratio}); } //the long line
         .reserve-count-text{ flex: none; } }
+    &[data-side="left"] .reserve-count-label{ left: 0px; flex-direction: row-reverse; } //the short line at the left, then the text and the long line
+    &[data-side="right"] .reserve-count-label{ right: 0px; }
+    &[data-side="right"] .reserve-count-main{ flex-direction: row-reverse; } //mirrored: the text at the right, the long line to its left
     @each $name, $color in $top-bar-score-colors {
         &[data-disc-color="#{$name}"] .reserve-count-label{ color: $color; }
     }
@@ -1297,6 +1326,7 @@ html.nexo-saved-board-view{
     .player-board-reserve-row{ top: calc(var(--top-bar-avatar) * #{0.5 - $top-bar-avatar-outside-y} - (var(--top-bar-stack-cell) * #{$reserve-stack-height-ratio} + var(--reserve-count-gap) + var(--reserve-count-line-height)) / 2 + var(--top-bar-stack-cell) * #{$reserve-group-mobile-offset-stack-ratio}); }
     .reserve-count-label{ display: flex; }
 }
+@media (prefers-reduced-motion: reduce){ .top-bar-player .reserve-count-label{ transition: none; } }
 
 //[BGA] a pass (PlayerHandler.animatePass): the PASSED stamp scaled up, centred on the screen with the player's name above
 //it, then flown onto the top bar's stamp by its transform (which holds the -6deg rotation too). Fixed in <body>, outside

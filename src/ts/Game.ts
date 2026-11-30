@@ -27,6 +27,7 @@ import { ConfirmPopover } from "./ConfirmPopover";
 export type SlideOptions = {
     easing?: string; //CSS timing function, Game.TOWER_SLIDE_EASING by default
     delayMs?: number; //the copy waits this long at its start before it moves (a stagger)
+    onDiscLanded?: (landingDisc: HTMLDivElement) => void; //animateTowerSlideAway: a disc has landed and its reserve disc shows
 };
 
 export class Game {
@@ -263,8 +264,10 @@ export class Game {
             const landingDisc = landingDiscs[discIndex] ?? null;
             const toRect = landingDisc ? this.getCloneRectOverDisc(slidingClone, discIndex, landingDisc.getBoundingClientRect()) : fallbackToRect;
             await this.moveSlidingClone(slidingClone, fromRect, toRect, durationMs, { ...options, delayMs: (options.delayMs ?? 0) + (discCount - 1 - discIndex) * staggerMs });
-            if(landingDisc)
+            if(landingDisc){
                 landingDisc.style.visibility = null;
+                options.onDiscLanded?.(landingDisc);
+            }
         }));
     }
 

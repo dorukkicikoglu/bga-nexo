@@ -50,7 +50,7 @@ export class PlayerHandler{
             <img class="top-bar-avatar" alt="">
             <div class="player-board-reserve-row">
                 <div class="reserve-stacks"></div>
-                <div class="reserve-count-label"><span class="reserve-count-text"></span></div>
+                <div class="reserve-count-label"><div class="reserve-count-main"><span class="reserve-count-text"></span></div></div>
                 <div class="passed-stamp"><i class="fa6 fa-forward"></i>${_('Passed')}</div>
             </div>
         `;
@@ -154,6 +154,16 @@ export class PlayerHandler{
     private updateReserveCount(): void {
         this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
         this.reserveCountTextElement.textContent = (this.reserve === 1) ? _('1 Disc') : _('${n} Discs').replace('${n}', this.reserve.toString());
+        this.updateFilledStacks();
+    }
+
+    //[BGA] how many stacks show at least one disc, as --filled-stacks on the side: the mobile count label's line spans them (Game.scss).
+    //Counted on the stacks as they show, not on this.reserve: a disc on its way back (addDiscs, hidden) counts only once it has
+    //landed (Game.animateTowerSlideAway calls this then), and a taken disc (takeDiscs) is already gone. Filled from the avatar, so
+    //they are always the first ones
+    public updateFilledStacks(): void {
+        const filledStacks = this.reserveStacks.filter(stack => PlayerHandler.getStackDiscs(stack).some(disc => disc.style.visibility !== 'hidden')).length;
+        this.sideElement.style.setProperty('--filled-stacks', filledStacks.toString());
     }
 
     //how many discs stack stackIndex holds for the current reserve: stacks fill left to right

@@ -1122,7 +1122,7 @@ class BoardHandler {
                 const placedDiscs = owner.addDiscs(replacedHeight, animate);
                 if (animate) {
                     const landingDiscs = Array.from({ length: replacedHeight }, (_, discIndex) => placedDiscs[replacedHeight - 1 - discIndex] ?? null);
-                    flights.push(this.game.animateTowerSlideAway(replacedElement, landingDiscs, owner.getReserveRect(), Game.TOWER_SLIDE_DURATION, Game.TOWER_DISC_STAGGER, { easing: Game.TOWER_SLIDE_EASING }));
+                    flights.push(this.game.animateTowerSlideAway(replacedElement, landingDiscs, owner.getReserveRect(), Game.TOWER_SLIDE_DURATION, Game.TOWER_DISC_STAGGER, { easing: Game.TOWER_SLIDE_EASING, onDiscLanded: () => owner.updateFilledStacks() }));
                 }
             }
             replacedElement.remove();
@@ -1626,7 +1626,7 @@ class PlayerHandler {
             <img class="top-bar-avatar" alt="">
             <div class="player-board-reserve-row">
                 <div class="reserve-stacks"></div>
-                <div class="reserve-count-label"><span class="reserve-count-text"></span></div>
+                <div class="reserve-count-label"><div class="reserve-count-main"><span class="reserve-count-text"></span></div></div>
                 <div class="passed-stamp"><i class="fa6 fa-forward"></i>${_('Passed')}</div>
             </div>
         `;
@@ -1722,6 +1722,15 @@ class PlayerHandler {
     updateReserveCount() {
         this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
         this.reserveCountTextElement.textContent = (this.reserve === 1) ? _('1 Disc') : _('${n} Discs').replace('${n}', this.reserve.toString());
+        this.updateFilledStacks();
+    }
+    //[BGA] how many stacks show at least one disc, as --filled-stacks on the side: the mobile count label's line spans them (Game.scss).
+    //Counted on the stacks as they show, not on this.reserve: a disc on its way back (addDiscs, hidden) counts only once it has
+    //landed (Game.animateTowerSlideAway calls this then), and a taken disc (takeDiscs) is already gone. Filled from the avatar, so
+    //they are always the first ones
+    updateFilledStacks() {
+        const filledStacks = this.reserveStacks.filter(stack => PlayerHandler.getStackDiscs(stack).some(disc => disc.style.visibility !== 'hidden')).length;
+        this.sideElement.style.setProperty('--filled-stacks', filledStacks.toString());
     }
     //how many discs stack stackIndex holds for the current reserve: stacks fill left to right
     getStackHeight(stackIndex) {
@@ -3220,8 +3229,10 @@ class Game {
             const landingDisc = landingDiscs[discIndex] ?? null;
             const toRect = landingDisc ? this.getCloneRectOverDisc(slidingClone, discIndex, landingDisc.getBoundingClientRect()) : fallbackToRect;
             await this.moveSlidingClone(slidingClone, fromRect, toRect, durationMs, { ...options, delayMs: (options.delayMs ?? 0) + (discCount - 1 - discIndex) * staggerMs });
-            if (landingDisc)
+            if (landingDisc) {
                 landingDisc.style.visibility = null;
+                options.onDiscLanded?.(landingDisc);
+            }
         }));
     }
     //the on-screen rect the whole copy (a fresh createDiscSlidingClone, untransformed) must cover for its disc discIndex to lie

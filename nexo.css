@@ -1392,31 +1392,59 @@ html.nexo-saved-board-view #nexo-top-bar .top-bar-score-preview {
   --reserve-count-gap: calc(var(--top-bar-stack-cell) * 0.16);
   --reserve-count-line-height: calc(var(--top-bar-cell) * 0.18);
 }
+.top-bar-player .reserve-count-label, .top-bar-player .reserve-count-main {
+  height: var(--reserve-count-line-height);
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  column-gap: 0.4em;
+  row-gap: 0px;
+}
+.top-bar-player .reserve-count-label::after, .top-bar-player .reserve-count-main::after {
+  content: "";
+  height: 2px;
+  border-radius: 2px;
+  background-color: currentColor;
+}
 .top-bar-player .reserve-count-label {
   display: none;
   position: absolute;
-  left: 0px;
-  right: 0px;
   top: calc(100% + var(--reserve-count-gap));
-  align-items: center;
-  gap: 0.4em;
+  width: max(0px, var(--filled-stacks, 0) * var(--top-bar-stack-cell) + (var(--filled-stacks, 0) - 1) * var(--reserve-stack-gap));
   pointer-events: none;
+  clip-path: inset(0px -100vw);
+  transition: width 0.2s ease;
   font-family: "Roboto", Arial, sans-serif;
   font-weight: 500;
   font-size: var(--reserve-count-line-height);
   line-height: 1;
   white-space: nowrap;
 }
-.top-bar-player .reserve-count-label::before, .top-bar-player .reserve-count-label::after {
-  content: "";
-  flex: 1 1 0px;
-  min-width: 0px;
-  height: 2px;
-  border-radius: 2px;
-  background-color: currentColor;
-}
-.top-bar-player .reserve-count-label .reserve-count-text {
+.top-bar-player .reserve-count-label::after {
   flex: none;
+  width: calc(var(--top-bar-stack-cell) * 0.48);
+}
+.top-bar-player .reserve-count-main {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0px;
+}
+.top-bar-player .reserve-count-main::after {
+  flex: 1 1 0px;
+  min-width: calc(var(--top-bar-stack-cell) * 0.38);
+}
+.top-bar-player .reserve-count-main .reserve-count-text {
+  flex: none;
+}
+.top-bar-player[data-side=left] .reserve-count-label {
+  left: 0px;
+  flex-direction: row-reverse;
+}
+.top-bar-player[data-side=right] .reserve-count-label {
+  right: 0px;
+}
+.top-bar-player[data-side=right] .reserve-count-main {
+  flex-direction: row-reverse;
 }
 .top-bar-player[data-disc-color=red] .reserve-count-label {
   color: #d42a20;
@@ -1432,6 +1460,11 @@ html.nexo-saved-board-view #nexo-top-bar .top-bar-score-preview {
   display: flex;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .top-bar-player .reserve-count-label {
+    transition: none;
+  }
+}
 body .passed-banner {
   position: fixed;
   inset: 0px;
@@ -1762,5 +1795,3 @@ body .passed-banner.passed-banner-flying .passed-banner-name {
 .dijitTooltipLeft, .dijitTooltipRight {
   max-width: calc(100vw - 30px);
 }
-
-/*# sourceMappingURL=nexo.css.map */
