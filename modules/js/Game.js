@@ -3184,6 +3184,7 @@ class Game {
     */
     setup(gamedatas) {
         this.gamedatas = gamedatas;
+        Game.detectContainerUnits(); //before anything is built or measured: the reserve stacks' size depends on it
         this.bga.gameArea.getElement().insertAdjacentHTML('beforeend', `
             <div id="nexo-board-container">
                 <div id="nexo-board-column">
@@ -3384,6 +3385,23 @@ class Game {
     }
     isReplay() { return typeof g_replayFrom != 'undefined' || g_archive_mode; } //"replay from this move" in an ongoing game, or an archived game
     isInterfaceLocked() { return document.body.classList.contains('lockedInterface'); } //gameui.isInterfaceLocked() is not in this framework version
+    //[BGA] puts CONTAINER_UNITS_FALLBACK_CLASS on <html> unless container query units resolve our exact pattern: a 200px container
+    //declares a custom property with 50cqw inside calc() inside min(), and a child reading it as its width must measure 100px.
+    //Game.scss's @supports not (width: 1cqw) already covers a browser without the unit, before any script runs; this also catches
+    //one that parses it but resolves it wrong (an early Safari 16), whatever its version. offsetWidth: both boxes are in the same
+    //zoom, so BGA's mobile scaling (and WebKit's zoom bug) doesn't matter
+    static detectContainerUnits() {
+        const container = document.createElement('div');
+        container.style.cssText = 'position: absolute; left: 0px; top: 0px; width: 200px; height: 0px; visibility: hidden; pointer-events: none; container-type: inline-size;';
+        container.style.setProperty('--nexo-container-probe', 'min(1000px, calc(50cqw - 0px))');
+        const child = document.createElement('div');
+        child.style.cssText = 'width: var(--nexo-container-probe); height: 0px;';
+        container.appendChild(child);
+        document.body.appendChild(container);
+        const resolved = Math.abs(child.offsetWidth - 100) <= 1;
+        container.remove();
+        document.documentElement.classList.toggle(Game.CONTAINER_UNITS_FALLBACK_CLASS, !resolved);
+    }
     getGameStateName() { return this.gamedatas.gamestate.name; }
     getRules() { return this.gamedatas.rules; }
     getPlayerColor(playerID) { return this.gamedatas.players[playerID]?.color; }
@@ -3549,6 +3567,7 @@ Game.BOARD_VIEWPORT_MARGIN = 10; //screen px from the board to the window's bott
 Game.MIN_BOARD_CELL_SIZE = 40; //px of a spot, however short the window
 Game.FIT_ROOM_THRESHOLD = 4; //px the room for the board must change by before its spot size is computed again (BoardHandler.fitToViewport)
 Game.FIT_GROW_BACK_WINDOW = 1000; //ms after a shrink during which the board doesn't grow straight back into the room it shrank from, unless the window is resized
+Game.CONTAINER_UNITS_FALLBACK_CLASS = 'nexo-no-container-units'; //on <html> when container query units don't resolve our pattern (detectContainerUnits): Game.scss's without-container-units fallbacks apply
 //[BGA] a pass (PlayerHandler.animatePass): the big PASSED stamp pops in at the centre, holds, flies onto the player
 //board's stamp, then settles there (or fades out when both players have passed). About 1.5s in all
 Game.PASS_BANNER_POP_DURATION = 150;

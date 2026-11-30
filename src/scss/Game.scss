@@ -2,6 +2,7 @@
 @use "sass:list";
 @use "sass:map";
 @use "sass:color";
+@use "sass:selector";
 
 /**
  *------
@@ -686,6 +687,17 @@ body .background-arc{ @include parallax-layer-shift(near);
 
 @mixin non-selectable() { -webkit-touch-callout: none; -webkit-user-select: none; -khtml-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none; }
 
+//[BGA] the fallback for an expression with container query units (cqw), where they don't work: a custom property holding one is
+//accepted anywhere, but every property reading it becomes invalid at computed-value time (auto / unset), so the reserve stacks
+//lost their size on an iPhone (2026-11-30). Applies under @supports not (width: 1cqw) (a browser without the unit, Safari before
+//16) and under html.nexo-no-container-units (Game.detectContainerUnits: a browser that parses the unit but resolves our pattern
+//wrong). Include it after the declaration it replaces: it wins by order (@supports) or by specificity (the class). Browsers that
+//resolve the unit match neither. selector.nest, not string interpolation, so a selector list gets the class on every selector
+@mixin without-container-units(){
+    @supports not (width: 1cqw){ @content; }
+    @at-root #{selector.nest('html.nexo-no-container-units', &)}{ @content; }
+}
+
 //the copies that fly in Game.animateTowerSlide / animateTowerSlideAway: pinned to the viewport's top-left corner and moved and
 //scaled by its transform only, so it can start at the source's size and land at the destination's
 body .sliding-clone{ position: fixed; left: 0px; top: 0px; z-index: 1000; margin: 0; pointer-events: none; transform-origin: 0 0; will-change: transform; }
@@ -1193,6 +1205,12 @@ html.nexo-saved-board-view{
     //--top-bar-stack-cell without $top-bar-stack-scale), so the bigger stacks grow upwards only
     --top-bar-stacks-bottom: calc(var(--top-bar-row-top) + var(--top-bar-avatar) / 2 + min(calc(var(--top-bar-cell) * #{$top-bar-stack-cell-ratio}), calc((50cqw - var(--top-bar-cell) * #{$top-bar-center-gap-ratio * 0.5 + $top-bar-avatar-ratio * (1 - $top-bar-avatar-outside-x) + $top-bar-stack-gap-ratio} - #{4 * $reserve-stack-gap}) / 5)) * #{0.5 * $reserve-stack-height-ratio});
     --top-bar-reserve-end: calc(var(--top-bar-avatar) * #{1 - $top-bar-avatar-outside-x} + var(--top-bar-cell) * #{$top-bar-stack-gap-ratio} + var(--top-bar-stack-cell) * 5 + 4 * var(--reserve-stack-gap));
+    //[BGA] without container query units: the spot terms alone, the same sizes (the 50cqw terms are the smaller ones only below
+    //about 5px a spot, and a spot is at least MIN_BOARD_CELL_SIZE)
+    @include without-container-units(){
+        --top-bar-stack-cell: calc(var(--top-bar-cell) * #{$top-bar-stack-cell-ratio} * var(--top-bar-stack-scale));
+        --top-bar-stacks-bottom: calc(var(--top-bar-row-top) + var(--top-bar-avatar) / 2 + calc(var(--top-bar-cell) * #{$top-bar-stack-cell-ratio}) * #{0.5 * $reserve-stack-height-ratio});
+    }
 }
 //[BGA] BGA's mobile layout: the stacks and the gap between them $top-bar-stack-mobile-scale larger. --top-bar-stacks-bottom keeps
 //the base size, so they grow upwards from the same bottom edge, the gap to the avatar unchanged
@@ -1210,6 +1228,9 @@ html.nexo-saved-board-view{
     //the numbers' font: $top-bar-score-font-ratio of the spot, or what fits two digits in half the box (50cqw: the scoreboard's,
     //resolved on its children)
     --score-font: min(calc(var(--top-bar-cell) * #{$top-bar-score-font-ratio}), calc(0.85 * (50cqw - var(--score-divider-gap) - var(--score-divider-width) / 2) / #{$top-bar-score-digits-width}));
+    //[BGA] without container query units: the spot term alone, the same size (the 50cqw term is the smaller one only on BGA's
+    //mobile layout below about 41px a spot: 0.6% smaller at the 40px minimum)
+    @include without-container-units(){ --score-font: calc(var(--top-bar-cell) * #{$top-bar-score-font-ratio}); }
     .top-bar-score-divider{ flex: none; width: var(--score-divider-width); height: calc(var(--top-bar-cell) * #{$top-bar-score-divider-height-ratio}); margin: 0 var(--score-divider-gap); border-radius: var(--score-divider-width); background-color: $top-bar-score-divider-color; }
     .top-bar-score{ flex: 1 1 0px; min-width: 0; white-space: nowrap; line-height: 1; font-family: $top-bar-score-font-family; font-weight: $top-bar-score-font-weight; font-variant-numeric: tabular-nums;
         font-size: var(--score-font); }
@@ -1429,7 +1450,11 @@ $log-types: "towers-placed", "player-passed", "game-end", "game-end-draw"; //gam
         .log-towers{ flex: 0 0 auto; display: flex; align-items: center; flex-wrap: nowrap;
             --log-row-units: calc(var(--log-tower-count, 1) + var(--log-replacement-count, 0) * #{$log-replacement-extra-share} + (var(--log-item-count, 1) - 1) * #{$log-towers-gap-share});
             --log-tower-size: min(#{$log-cell-size}, calc((100cqw - #{$log-name-min-width} - #{$log-name-gap}) / var(--log-row-units)));
-            gap: calc(var(--log-tower-size) * #{$log-towers-gap-share}); }
+            gap: calc(var(--log-tower-size) * #{$log-towers-gap-share});
+            //[BGA] without container query units: their full size (nothing else in CSS reads the row's width). The same wherever
+            //the row has room for the turn (about 240px for the widest); narrower, the name is cut shorter than $log-name-min-width
+            //instead (checked headless: the widest turn still on one line in a 200px log), and only past that would the icons overflow
+            @include without-container-units(){ --log-tower-size: #{$log-cell-size}; } }
         .log-replacement{ flex: none; display: inline-flex; align-items: center; gap: calc(var(--log-tower-size) * #{$log-replacement-gap-share}); padding: 0px calc(var(--log-tower-size) * #{$log-replacement-padding-share});
             border-radius: calc(var(--log-tower-size) * 0.27); background: rgba(255, 145, 0, 0.18); }
         .log-replacement-arrow{ flex: none; width: calc(var(--log-tower-size) * #{$log-replacement-arrow-share}); font-size: calc(var(--log-tower-size) * #{$log-replacement-arrow-share}); line-height: 1; text-align: center; color: rgba($material-charcoal, 0.6); }

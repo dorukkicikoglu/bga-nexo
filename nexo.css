@@ -1156,6 +1156,16 @@ html.nexo-saved-board-view #nexo-top-bar .top-bar-score-preview {
   --top-bar-stacks-bottom: calc(var(--top-bar-row-top) + var(--top-bar-avatar) / 2 + min(calc(var(--top-bar-cell) * 0.26), calc((50cqw - var(--top-bar-cell) * 0.7225 - 4px) / 5)) * 0.5655);
   --top-bar-reserve-end: calc(var(--top-bar-avatar) * 0.775 + var(--top-bar-cell) * 0.08 + var(--top-bar-stack-cell) * 5 + 4 * var(--reserve-stack-gap));
 }
+@supports not (width: 1cqw) {
+  #nexo-top-bar {
+    --top-bar-stack-cell: calc(var(--top-bar-cell) * 0.26 * var(--top-bar-stack-scale));
+    --top-bar-stacks-bottom: calc(var(--top-bar-row-top) + var(--top-bar-avatar) / 2 + calc(var(--top-bar-cell) * 0.26) * 0.5655);
+  }
+}
+html.nexo-no-container-units #nexo-top-bar {
+  --top-bar-stack-cell: calc(var(--top-bar-cell) * 0.26 * var(--top-bar-stack-scale));
+  --top-bar-stacks-bottom: calc(var(--top-bar-row-top) + var(--top-bar-avatar) / 2 + calc(var(--top-bar-cell) * 0.26) * 0.5655);
+}
 
 .mobile_version #nexo-top-bar {
   --top-bar-stack-scale: 1.26;
@@ -1183,6 +1193,15 @@ html.nexo-saved-board-view #nexo-top-bar .top-bar-score-preview {
   --score-divider-width: max(1px, calc(var(--top-bar-cell) * 0.02));
   --score-font: min(calc(var(--top-bar-cell) * 0.352043662), calc(0.85 * (50cqw - var(--score-divider-gap) - var(--score-divider-width) / 2) / 1.25));
 }
+@supports not (width: 1cqw) {
+  .top-bar-scoreboard {
+    --score-font: calc(var(--top-bar-cell) * 0.352043662);
+  }
+}
+html.nexo-no-container-units .top-bar-scoreboard {
+  --score-font: calc(var(--top-bar-cell) * 0.352043662);
+}
+
 .top-bar-scoreboard .top-bar-score-divider {
   flex: none;
   width: var(--score-divider-width);
@@ -1582,6 +1601,15 @@ body .passed-banner.passed-banner-flying .passed-banner-name {
   --log-tower-size: min(30px, calc((100cqw - 3em - 6px) / var(--log-row-units)));
   gap: calc(var(--log-tower-size) * 0.067);
 }
+@supports not (width: 1cqw) {
+  .log .towers-placed-row .log-towers, .gamelogreview .towers-placed-row .log-towers {
+    --log-tower-size: 30px;
+  }
+}
+html.nexo-no-container-units .log .towers-placed-row .log-towers, html.nexo-no-container-units .gamelogreview .towers-placed-row .log-towers {
+  --log-tower-size: 30px;
+}
+
 .log .towers-placed-row .log-replacement, .gamelogreview .towers-placed-row .log-replacement {
   flex: none;
   display: inline-flex;

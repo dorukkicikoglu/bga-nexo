@@ -912,3 +912,12 @@ Deploy `modules/js/Game.js` and `nexo.css`. No server change. Check in a phone e
 - [ ] Landscape: scrolling so the address bar hides and shows (real phone) never resizes the board.
 - [ ] Rotating portrait to landscape and back refits the board each time.
 - [ ] Desktop: the board sizes exactly as before (window height under the status bar), and a resize between desktop and BGA's mobile layout still refits it.
+
+## After M1: reserves on older iPhones
+
+Deploy `modules/js/Game.js` and `nexo.css`. No server change.
+
+- [ ] On the reporter's iPhone (or any iOS 15): each player's 5 reserve stacks show beside their avatar, filled with their discs; the disc count sits under them, inside the board's top band; the scores are full size; log rows show their towers.
+- [ ] There, discs fly from and back to the stacks as usual; the PASSED stamp sits over the stacks.
+- [ ] Any current browser, with the fallback forced from the console (`window[0].document.documentElement.classList.add('nexo-no-container-units')`): the top bar, the stacks, the counts, the scores and the log rows look exactly as before (remove the class: nothing changes either).
+- [ ] Any current browser, without forcing it: `window[0].document.documentElement.classList.contains('nexo-no-container-units')` is `false`, and everything looks exactly as before.
