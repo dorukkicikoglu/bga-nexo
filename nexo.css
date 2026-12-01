@@ -1476,6 +1476,14 @@ html.nexo-no-container-units .top-bar-scoreboard {
   display: flex;
 }
 
+@media (orientation: landscape) and (max-height: 500px) {
+  .top-bar-player .player-board-reserve-row {
+    top: calc(var(--top-bar-avatar) * 0.45 - (var(--top-bar-stack-cell) * 1.131 + var(--reserve-count-gap) + var(--reserve-count-line-height)) / 2 + var(--top-bar-stack-cell) * 0.21);
+  }
+  .top-bar-player .reserve-count-label {
+    display: flex;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .top-bar-player .reserve-count-label {
     transition: none;
