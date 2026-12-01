@@ -413,6 +413,8 @@ Deploy `modules/` and `nexo.css`; no server change, an ongoing table is fine (F5
 - [ ] Reduced motion (OS setting) or BGA animations off: no pop, no stagger, no pulse; the ring and the button still change state.
 - [ ] No errors in the browser console.
 
+Known limitation (2026-12-01): on iOS 15.4 (BrowserStack, iPhone SE 2022) the ring's segments don't show (WebKit doesn't render their mask); the button and the status bar's disc icons do. Not a bug to report there (see CLAUDE.md > Layout > Draft).
+
 ## After M1: short pass log
 
 Deploy `modules/` and `nexo.css`; no server change, an ongoing table is fine (F5). New string to translate: "No valid move, passes" (the old "${you} have no valid move and pass" and "${player_name} has no valid move and passes" are no longer used).
