@@ -161,21 +161,24 @@ export class TooltipHandler{
         if(!element || !side || !board)
             return;
 
-        const sideRect = side.getBoundingClientRect();
-        const anchorRect = (side.querySelector('.reserve-stacks') ?? side).getBoundingClientRect();
-        const boardRect = board.getBoundingClientRect();
-        const width = element.getBoundingClientRect().width;
+        //the side and the board are in BGA's zoomed game area: screen px through Game.getScreenRect (WebKit's zoom bug), like the
+        //tooltip's own left and top (position: fixed in <body>)
+        const sideRect = Game.getScreenRect(side);
+        const anchorRect = Game.getScreenRect(side.querySelector('.reserve-stacks') ?? side);
+        const boardRect = Game.getScreenRect(board);
+        const width = Game.getScreenRect(element).width;
         const anchorX = anchorRect.left + anchorRect.width / 2;
 
         const minLeft = boardRect.left + TooltipHandler.TOUCH_TOOLTIP_EDGE_MARGIN;
         const maxLeft = Math.max(minLeft, boardRect.right - TooltipHandler.TOUCH_TOOLTIP_EDGE_MARGIN - width);
         const left = Math.min(maxLeft, Math.max(minLeft, anchorX - width / 2));
         element.style.left = `${left}px`;
-        const countLabelBottom = side.querySelector('.reserve-count-label')?.getBoundingClientRect().bottom ?? 0; //0 when hidden (desktop)
+        const countLabel = side.querySelector('.reserve-count-label');
+        const countLabelBottom = countLabel ? Game.getScreenRect(countLabel).bottom : 0; //0 when hidden (desktop)
         element.style.top = `${Math.max(sideRect.bottom, countLabelBottom)}px`;
 
         const connector = element.querySelector('.dijitTooltipConnector') as HTMLElement;
-        const connectorWidth = connector.getBoundingClientRect().width;
+        const connectorWidth = Game.getScreenRect(connector).width;
         const arrowLeft = Math.min(width - TooltipHandler.TOUCH_TOOLTIP_ARROW_MARGIN - connectorWidth, Math.max(TooltipHandler.TOUCH_TOOLTIP_ARROW_MARGIN, anchorX - left - connectorWidth / 2));
         connector.style.left = `${arrowLeft}px`;
     }

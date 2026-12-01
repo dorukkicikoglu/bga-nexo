@@ -83,7 +83,7 @@ export class UndoHoldHandler {
         window.addEventListener('pointermove', (moveEvent: PointerEvent) => {
             if(moveEvent.pointerId !== pointerID)
                 return;
-            const rect = button.getBoundingClientRect();
+            const rect = Game.getScreenRect(button); //pointer coordinates are screen px; the button is in BGA's zoomed game area
             if(moveEvent.clientX < rect.left || moveEvent.clientX > rect.right || moveEvent.clientY < rect.top || moveEvent.clientY > rect.bottom)
                 this.cancel(pointerID);
         }, { capture: true, passive: true, signal: moves.signal });

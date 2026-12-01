@@ -240,14 +240,14 @@ export class Game {
     //hidden. Disc i starts exactly over the reserve disc it was taken from, fromDiscRects[i] (PlayerHandler.takeDiscs, already
     //gone from the stacks: the copy takes its place), or with the whole copy over fallbackFromRect if it has none. Each copy
     //lands at the tower's own size and place, so nothing jumps at the end. Each disc shows in the tower as it lands, the height
-    //number with the top one. Everything is measured on screen (getBoundingClientRect), and the copies (in <body>, outside
-    //BGA's mobile scaling of the game area) convert screen px with their measured zoom, so they match on desktop and mobile
-    //alike. A placeholder (the drafted tower on the same spot, in front of it) hides its disc i, and with the top one its height
+    //number with the top one. Everything is measured on screen (Game.getScreenRect: WebKit's zoom bug, scrolled or not), and the
+    //copies (in <body>, outside BGA's mobile scaling of the game area) convert screen px with their measured zoom, so they match
+    //on desktop and mobile alike. A placeholder (the drafted tower on the same spot, in front of it) hides its disc i, and with the top one its height
     //number, as disc i lands, so the solid disc takes its place in the same frame. toRectOverride: where the tower will be on
     //screen when its discs land, if not where it is now (the board sliding meanwhile, BoardHandler.applyPlacements). Resolves
     //once the top disc has landed. Everything before the first await runs synchronously
     public async animateTowerSlide(towerElement: HTMLDivElement, fromDiscRects: DOMRect[], fallbackFromRect: DOMRect, durationMs: number, staggerMs: number = Game.TOWER_DISC_STAGGER, options: SlideOptions = {}, placeholder: HTMLDivElement | null = null, toRectOverride: DOMRect | null = null): Promise<void> {
-        const toRect = toRectOverride ?? towerElement.getBoundingClientRect();
+        const toRect = toRectOverride ?? Game.getScreenRect(towerElement);
         const discParts = Game.getTowerDiscParts(towerElement);
         const placeholderParts = placeholder ? Game.getTowerDiscParts(placeholder) : [];
         const slidingClones = discParts.map((_, discIndex) => this.createDiscSlidingClone(towerElement, discIndex)); //before the tower's own discs are hidden
@@ -268,7 +268,7 @@ export class Game {
     //lands, or with the whole copy over fallbackToRect if it has none. The copies show at the opacity the tower shows at,
     //which they don't inherit in <body>. The tower can be removed as soon as this is called
     public async animateTowerSlideAway(towerElement: HTMLDivElement, landingDiscs: (HTMLDivElement | null)[], fallbackToRect: DOMRect, durationMs: number, staggerMs: number = Game.TOWER_DISC_STAGGER, options: SlideOptions = {}): Promise<void> {
-        const fromRect = towerElement.getBoundingClientRect();
+        const fromRect = Game.getScreenRect(towerElement);
         const shownOpacity = Game.getShownOpacity(towerElement);
         const discCount = Game.getTowerDiscParts(towerElement).length;
 
@@ -277,7 +277,7 @@ export class Game {
             if(shownOpacity < 1)
                 slidingClone.style.opacity = shownOpacity.toString();
             const landingDisc = landingDiscs[discIndex] ?? null;
-            const toRect = landingDisc ? this.getCloneRectOverDisc(slidingClone, discIndex, landingDisc.getBoundingClientRect()) : fallbackToRect;
+            const toRect = landingDisc ? this.getCloneRectOverDisc(slidingClone, discIndex, Game.getScreenRect(landingDisc)) : fallbackToRect;
             await this.moveSlidingClone(slidingClone, fromRect, toRect, durationMs, { ...options, delayMs: (options.delayMs ?? 0) + (discCount - 1 - discIndex) * staggerMs });
             if(landingDisc){
                 landingDisc.style.visibility = null;
@@ -290,8 +290,8 @@ export class Game {
     //exactly over discRect, a disc of the same art at any size (a reserve stack's): scaled by the discs' widths, aligned on their
     //top-left corners, so the top faces match. Read by getSlidingCloneTransform, which scales by height and centres by width
     private getCloneRectOverDisc(slidingClone: HTMLDivElement, discIndex: number, discRect: DOMRect): DOMRect {
-        const boxRect = slidingClone.getBoundingClientRect();
-        const cloneDiscRect = Game.getTowerDiscParts(slidingClone)[discIndex][0].getBoundingClientRect();
+        const boxRect = Game.getScreenRect(slidingClone);
+        const cloneDiscRect = Game.getScreenRect(Game.getTowerDiscParts(slidingClone)[discIndex][0]);
         const scale = (cloneDiscRect.width > 0) ? discRect.width / cloneDiscRect.width : 1;
         return new DOMRect(discRect.left - (cloneDiscRect.left - boxRect.left) * scale, discRect.top - (cloneDiscRect.top - boxRect.top) * scale, boxRect.width * scale, boxRect.height * scale);
     }
@@ -345,9 +345,10 @@ export class Game {
     }
 
     //returns the transform that puts the copy (a fresh createSlidingClone, untransformed) onto an on-screen rect: scaled to
-    //rect's height (towers keep their aspect) and centered on rect. The copy converts screen px with its own measured zoom
+    //rect's height (towers keep their aspect) and centered on rect. The copy converts screen px with its own measured zoom: its
+    //screen width (Game.getScreenRect, 1 in <body> however the engine measures zoom) over its CSS width
     public getSlidingCloneTransform(slidingClone: HTMLDivElement): (rect: DOMRect) => string {
-        const baseRect = slidingClone.getBoundingClientRect(); //on screen, untransformed at the viewport's top-left corner
+        const baseRect = Game.getScreenRect(slidingClone); //on screen, untransformed at the viewport's top-left corner
         const cssWidth = parseFloat(getComputedStyle(slidingClone).width); //unrounded, unlike offsetWidth
         const zoom = (cssWidth > 0) ? baseRect.width / cssWidth : 1;
 

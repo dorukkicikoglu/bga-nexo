@@ -182,7 +182,7 @@ export class BoardHandler {
         if(!statusBar || !container)
             return;
         const update = (): void => {
-            const height = `${Math.round(statusBar.getBoundingClientRect().height * 100) / 100}px`; //screen px, BGA's zoom included
+            const height = `${Math.round(Game.getScreenRect(statusBar).height * 100) / 100}px`; //screen px, BGA's zoom included
             if(container.style.getPropertyValue('--status-bar-height') !== height)
                 container.style.setProperty('--status-bar-height', height);
         };
@@ -257,7 +257,7 @@ export class BoardHandler {
             this.boardElement.style.setProperty('--board-size', boardSize.toString());
         }
 
-        const containerRect = container.getBoundingClientRect();
+        const containerRect = Game.getScreenRect(container); //WebKit's zoom bug: a raw rect made the zoom 1 there if it divides sizes
         const containerWidth = parseFloat(getComputedStyle(container).width); //unrounded, unlike offsetWidth
         if(!(containerWidth > 0))
             return;
@@ -282,7 +282,7 @@ export class BoardHandler {
         else{
             this.roomSnapshot = null; //BGA's mobile layout measures afresh when it comes back (a real resize opens a settle window)
             this.setSnapshotPending(false);
-            const columnTop = (this.columnElement ?? this.boardElement).getBoundingClientRect().top + window.scrollY; //on the page, in screen px
+            const columnTop = Game.getScreenRect(this.columnElement ?? this.boardElement).top + window.scrollY; //on the page, in screen px
             const maxHeight = (window.innerHeight - columnTop - Game.BOARD_VIEWPORT_MARGIN) / zoom - borders;
             const fitted = this.fittedRoom;
             const roomUnchanged = !!fitted && fitted.boardSize === this.boardSize && fitted.extraX === extra.x && fitted.extraY === extra.y && currentCellSize > 0
@@ -313,7 +313,7 @@ export class BoardHandler {
             this.boardElement.style.setProperty('--board-zoom', boardZoom);
         //the gap under the board (Game.scss: #nexo-board-container) keeps BGA's content after the game area under the window's
         //bottom with the page at its top: the board's bottom on the page, screen px, measured at its new size
-        const boardPageBottom = Math.ceil(this.boardElement.getBoundingClientRect().bottom + window.scrollY) + 'px';
+        const boardPageBottom = Math.ceil(Game.getScreenRect(this.boardElement).bottom + window.scrollY) + 'px';
         if(container.style.getPropertyValue('--board-page-bottom') !== boardPageBottom)
             container.style.setProperty('--board-page-bottom', boardPageBottom);
         this.measureForBackgroundDisc(cellSize * zoom);
@@ -354,7 +354,7 @@ export class BoardHandler {
         const containerStyle = container ? getComputedStyle(container) : null;
         const read = (name: string): number => { const value = parseFloat(containerStyle?.getPropertyValue(name) ?? ''); return value >= 0 ? value : 0; };
         const topBar = document.getElementById('topbar');
-        const topBarHeight = topBar ? topBar.getBoundingClientRect().height : 0; //screen px, outside BGA's zoom
+        const topBarHeight = topBar ? Game.getScreenRect(topBar).height : 0; //screen px, outside BGA's zoom
         const viewportHeight = this.game.backgroundHandler?.getStableViewportHeight() || window.innerHeight;
         const fixedAbove = topBarHeight + read('--status-bar-reserved-height') + read('--above-board-gap');
         const maxHeight = (viewportHeight - fixedAbove - Game.BOARD_VIEWPORT_MARGIN) / (zoom ?? rectZoom) - borders;
@@ -472,8 +472,9 @@ export class BoardHandler {
      */
     private measureForBackgroundDisc(cellScreenSize: number): void {
         const viewport = document.documentElement;
-        const boardRect = this.boardElement.getBoundingClientRect();
-        const panelsRect = document.getElementById('player_boards')?.getBoundingClientRect();
+        const boardRect = Game.getScreenRect(this.boardElement);
+        const panelsElement = document.getElementById('player_boards');
+        const panelsRect = panelsElement ? Game.getScreenRect(panelsElement) : undefined;
         const panelsBeside = !!panelsRect && panelsRect.width > 0 && panelsRect.left >= boardRect.right;
         const viewportHeight = this.game.backgroundHandler?.getStableViewportHeight() || viewport.clientHeight;
 
@@ -659,7 +660,7 @@ export class BoardHandler {
     //getComputedStyle gives the current value), converted to screen px with the board's zoom (BGA's mobile scaling). The
     //same rect when nothing slides. Read live, so it also holds if the page scrolls between two spots' flights
     private getRectAfterLayerSlide(element: HTMLElement): DOMRect {
-        const rect = element.getBoundingClientRect();
+        const rect = Game.getScreenRect(element);
         const cellSize = parseFloat(this.boardElement.style.getPropertyValue('--cell-size'));
         const zoom = parseFloat(this.boardElement.style.getPropertyValue('--board-zoom')) || 1;
         const targetX = parseFloat(this.layerElement.style.getPropertyValue('--layer-offset-x')) * cellSize;
@@ -944,10 +945,11 @@ export class BoardHandler {
         //anchored in the layer's own px: across, the spot's middle; up and down, the tower's top face (or bottom, below it)
         const zoom = parseFloat(this.boardElement.style.getPropertyValue('--board-zoom')) || 1;
         const cellSize = parseFloat(this.boardElement.style.getPropertyValue('--cell-size')) || 0;
-        const layerRect = this.layerElement.getBoundingClientRect();
+        //every rect through Game.getScreenRect (WebKit's zoom bug), so screen px divided by the board's zoom are the layer's px
+        const layerRect = Game.getScreenRect(this.layerElement);
         const discs = towerElement.querySelectorAll<HTMLElement>(':scope > .tower-disc');
-        const topRect = discs[discs.length - 1]?.getBoundingClientRect() ?? towerElement.getBoundingClientRect();
-        const bottomRect = discs[0]?.getBoundingClientRect() ?? towerElement.getBoundingClientRect();
+        const topRect = Game.getScreenRect(discs[discs.length - 1] ?? towerElement);
+        const bottomRect = Game.getScreenRect(discs[0] ?? towerElement);
         message.style.setProperty('--message-x', `${(spot.x + 0.5) * cellSize}px`);
         message.style.setProperty('--message-above-y', `${(topRect.top - layerRect.top) / zoom}px`);
         message.style.setProperty('--message-below-y', `${(bottomRect.bottom - layerRect.top) / zoom}px`);
@@ -955,11 +957,11 @@ export class BoardHandler {
         this.messageLayer.appendChild(message);
 
         //kept inside the board: measured where it landed, in screen px, converted back with the board's zoom
-        const boardRect = this.boardElement.getBoundingClientRect();
+        const boardRect = Game.getScreenRect(this.boardElement);
         const margin = Game.TOWER_MESSAGE_EDGE_MARGIN;
-        if(message.getBoundingClientRect().top < boardRect.top + margin)
+        if(Game.getScreenRect(message).top < boardRect.top + margin)
             message.setAttribute('data-placement', 'below');
-        const messageRect = message.getBoundingClientRect();
+        const messageRect = Game.getScreenRect(message);
         let shift = 0;
         if(messageRect.left < boardRect.left + margin)
             shift = boardRect.left + margin - messageRect.left;

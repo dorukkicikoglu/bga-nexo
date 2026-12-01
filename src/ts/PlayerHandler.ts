@@ -122,7 +122,7 @@ export class PlayerHandler{
             if(!stack)
                 break;
             const disc = PlayerHandler.getStackDiscs(stack).pop();
-            takenRects.push(disc.getBoundingClientRect());
+            takenRects.push(Game.getScreenRect(disc));
             disc.remove();
         }
         this.reserve = Math.max(0, this.reserve - count);
@@ -223,7 +223,7 @@ export class PlayerHandler{
 
         //the zoom compares like with like: the rect is the border box, and computed `width` is only the content box (the
         //banner's 3x padding and border made it about 1.3 on an unzoomed page, so it flew about 77% of the way)
-        const bannerRect = banner.getBoundingClientRect(); //unrotated: no transform yet
+        const bannerRect = Game.getScreenRect(banner); //unrotated: no transform yet
         const bannerStyle = getComputedStyle(banner);
         const cssWidth = (bannerStyle.boxSizing === 'border-box') ? parseFloat(bannerStyle.width) : ['width', 'paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce((sum, property) => sum + parseFloat(bannerStyle[property]), 0);
         const zoom = (cssWidth > 0) ? bannerRect.width / cssWidth : 1;
@@ -239,7 +239,7 @@ export class PlayerHandler{
 
         //the reserve's stamp, measured unrotated now (the page may have scrolled during the hold); hidden, it keeps its place
         passedStamp.style.rotate = '0deg';
-        const stampRect = passedStamp.getBoundingClientRect();
+        const stampRect = Game.getScreenRect(passedStamp); //in BGA's zoomed game area: WebKit's zoom bug
         passedStamp.style.rotate = '';
         const dx = (stampRect.left + stampRect.width / 2) - (bannerRect.left + bannerRect.width / 2);
         const dy = (stampRect.top + stampRect.height / 2) - (bannerRect.top + bannerRect.height / 2);
@@ -314,7 +314,7 @@ export class PlayerHandler{
     }
 
     //the stacks' row on screen: where a disc flies from or to when its own disc is missing from the stacks (never expected)
-    public getReserveRect(): DOMRect { return this.reserveStacksElement.getBoundingClientRect(); }
+    public getReserveRect(): DOMRect { return Game.getScreenRect(this.reserveStacksElement); }
     public getReserve(): number { return this.reserve; } //as tracked by setReserve(), takeDiscs() and addDiscs()
     public isPassed(): boolean { return this.passed; }
 }

@@ -9,6 +9,7 @@
  *
  * BackgroundHandler.ts
  */
+import { Game } from "./Game";
 
 //the page background's parallax (Game.scss, $bg-parallax-*): its layers drift left as the page scrolls down. Puts the three layers
 //first in <body> (the surface, the red disc, the black disc with its shadow); Game.scss holds the settings and does the moving,
@@ -198,7 +199,7 @@ export class BackgroundHandler{
      * Under Game.scss's mobile breakpoint, where the red disc starts, at the page's top: its centre from the window's right and
      * bottom edges, px, so that its whole image at its starting scale (--bg-parallax-red-disc-min-scale), shadow included
      * (--bg-red-disc-footprint-*-share), sits --bg-red-disc-start-margin inside the board's bottom-right corner, hidden behind it
-     * (the board is opaque and over the disc). The board is measured with getBoundingClientRect() plus scrollY, so where it is with
+     * (the board is opaque and over the disc). The board is measured with Game.getScreenRect() plus scrollY, so where it is with
      * the page at its top, even if measured while scrolled; a corner past the window's right or bottom edge is taken at that edge
      * instead (the board still covers it there). The disc's size is its box's, which is its full size (offsetWidth / offsetHeight
      * ignore its transform). Null on desktop, without a board, or while the disc is hidden: Game.scss then starts it at its own
@@ -230,7 +231,7 @@ export class BackgroundHandler{
 
         const viewportWidth = root.clientWidth;
         const viewportHeight = this.stableHeight;
-        const boardRect = board.getBoundingClientRect();
+        const boardRect = Game.getScreenRect(board);
         const cornerX = Math.min(boardRect.right, viewportWidth);
         const cornerY = Math.min(boardRect.bottom + window.scrollY, viewportHeight); //with the page at its top
         return {
@@ -247,8 +248,8 @@ export class BackgroundHandler{
             return 0;
         const statusBar = document.getElementById('page-title');
         const topBar = document.getElementById('topbar');
-        const statusBarHeight = statusBar ? statusBar.getBoundingClientRect().height : 0;
-        const topBarHeight = topBar && getComputedStyle(topBar).position === 'fixed' ? topBar.getBoundingClientRect().height : 0;
+        const statusBarHeight = statusBar ? Game.getScreenRect(statusBar).height : 0;
+        const topBarHeight = topBar && getComputedStyle(topBar).position === 'fixed' ? Game.getScreenRect(topBar).height : 0;
         return Math.round(statusBarHeight + topBarHeight);
     }
 
@@ -274,7 +275,7 @@ export class BackgroundHandler{
         const rects = new Map<Element, DOMRect>();
         const getRect = (element: Element): DOMRect => {
             if(!rects.has(element))
-                rects.set(element, element.getBoundingClientRect());
+                rects.set(element, Game.getScreenRect(element));
             return rects.get(element);
         };
         const fixedRoots = new Map<Element, Element | null>(); //each element's nearest position: fixed ancestor (or itself), null if none
