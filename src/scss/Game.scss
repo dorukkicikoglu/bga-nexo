@@ -343,8 +343,16 @@ $bga-tooltip-border-color: #7eabcd; //rgb(126, 171, 205)
 $bga-tooltip-background: #ffffff;
 $bga-tooltip-radius: 4px; //BGA's measured 3px, rounded up by choice
 $bga-tooltip-shadow: 0 5px 10px rgb(173, 173, 173);
+//buttons in our message boxes are BGA's own (.bgabutton): secondary .bgabutton_gray as it is, primary .bgabutton_blue with only
+//its colours made green, the board's confirm green. Provisional until BGA's blue is read on a live table (its hover and pressed
+//states, whether it is a gradient)
+$bga-button-green-background: $pending-confirm-background;
+$bga-button-green-hover-background: $pending-confirm-hover-background;
+$bga-button-green-active-background: linear-gradient(160deg, #2f8a3e 0%, #2a7a37 100%); //pressed: darker
+$bga-button-green-border-color: $pending-confirm-border-color;
 $tower-message-z-index: 2100; //over the draft's controls
 $tower-message-font-size: 13px;
+$tower-message-font-weight: 400; //regular, like BGA's tooltip text
 $tower-message-padding-y: 5px;
 $tower-message-padding-x: 10px;
 $tower-message-gap: 6px; //from the tower's top face (or, below it, its bottom) to the arrow's tip
@@ -356,7 +364,6 @@ $tower-message-arrow-size: 9px; //a square turned 45 degrees, half of it out of 
 $confirm-popover-width: 250px;
 $confirm-popover-padding: 10px 12px;
 $confirm-popover-font-size: 14px;
-$confirm-popover-button-height: 36px; //a comfortable tap target
 $confirm-popover-anchor-gap: 18px; //from the confirm button to the card: past its ring (10px), room for the arrow
 $confirm-popover-edge-margin: 8px; //from the viewport's and the game area's edges
 $confirm-popover-arrow-size: 12px; //a square turned 45 degrees, half of it out of the card
@@ -970,7 +977,7 @@ html.hide-stack-heights .tower-height-number{ display: none; }
     padding: calc(#{$tower-message-padding-y} / var(--board-zoom, 1)) calc(#{$tower-message-padding-x} / var(--board-zoom, 1));
     border: calc(#{$bga-tooltip-border-width} / var(--board-zoom, 1)) solid $bga-tooltip-border-color; border-radius: calc(#{$bga-tooltip-radius} / var(--board-zoom, 1));
     background: $bga-tooltip-background; box-shadow: $bga-tooltip-shadow; color: $log-text-color;
-    font-size: calc(#{$tower-message-font-size} / var(--board-zoom, 1)); font-weight: bold; line-height: 1.25; text-align: center; white-space: normal; pointer-events: none; @include non-selectable();
+    font-size: calc(#{$tower-message-font-size} / var(--board-zoom, 1)); font-weight: $tower-message-font-weight; line-height: 1.25; text-align: center; white-space: normal; pointer-events: none; @include non-selectable();
     --message-gap: calc((#{$tower-message-gap} + #{$tower-message-arrow-size * 0.5}) / var(--board-zoom, 1));
     translate: calc(-50% + var(--message-shift, 0px)) calc(-100% - var(--message-gap));
     animation: tower-message-in var(--tower-message-fade-in, 150ms) ease-out;
@@ -1115,7 +1122,7 @@ html.hide-stack-heights .tower-height-number{ display: none; }
 }
 
 //"Confirm anyway?" (ConfirmPopover): a card in BGA's tooltip look ($bga-tooltip-*), then one line of two buttons sharing its width: "Cancel"
-//(left) like the undo button, "Confirm" (right) in the confirm button's green. A longer translation wraps inside its button. Placed by ConfirmPopover.reposition (left, top, data-placement, --confirm-popover-arrow-offset)
+//(left), BGA's gray button, "Confirm" (right), BGA's blue one in the confirm button's green. A longer translation wraps inside its button. Placed by ConfirmPopover.reposition (left, top, data-placement, --confirm-popover-arrow-offset)
 body .confirm-popover{ position: fixed; left: 0px; top: 0px; z-index: $confirm-popover-z-index; box-sizing: border-box; width: $confirm-popover-width; max-width: calc(100vw - #{2 * $confirm-popover-edge-margin});
     padding: $confirm-popover-padding; border: $bga-tooltip-border-width solid $bga-tooltip-border-color; border-radius: $bga-tooltip-radius; background: $bga-tooltip-background; box-shadow: $bga-tooltip-shadow;
     color: $log-text-color; font-size: $confirm-popover-font-size; line-height: 1.3; text-align: center; text-wrap: balance; //even lines, not a lone "5)" on the second
@@ -1125,13 +1132,13 @@ body .confirm-popover{ position: fixed; left: 0px; top: 0px; z-index: $confirm-p
     animation: confirm-popover-in $confirm-popover-duration ease-out; @include non-selectable();
 
     .confirm-popover-buttons{ display: flex; gap: 8px; margin-top: 9px; }
-    .confirm-popover-button{ flex: 1 1 0px; min-width: 0px; box-sizing: border-box; min-height: $confirm-popover-button-height; margin: 0px; padding: 4px 10px; border-radius: calc(#{$confirm-popover-button-height} / 2);
-        font: inherit; font-weight: bold; line-height: 1.15; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: box-shadow 0.15s ease, border-color 0.15s ease; }
-    .confirm-popover-confirm{ border: 1px solid $pending-confirm-border-color; background: $pending-confirm-background; color: #ffffff; box-shadow: $pending-button-shadow;
-        &:hover, &:focus-visible{ background: $pending-confirm-hover-background; box-shadow: $pending-button-shadow, 0 0 8px $pending-confirm-glow; outline: none; }
-    }
-    .confirm-popover-cancel{ border: 1px solid $board-border-color; background: $pending-undo-background; color: $material-charcoal; box-shadow: $pending-button-shadow;
-        &:hover, &:focus-visible{ border-color: rgba($material-charcoal, 0.35); outline: none; }
+    //BGA's own .bgabutton (look, shape, font, padding, shadow: BGA's); only the layout here: sharing the card's width, the gap
+    //between them, a longer translation wrapping inside its button
+    .confirm-popover-button{ flex: 1 1 0px; min-width: 0px; margin: 0px; white-space: normal; overflow-wrap: break-word; -webkit-tap-highlight-color: transparent; }
+    //Confirm: BGA's .bgabutton_blue with only its colours made green ($bga-button-green-*). The shorthand drops BGA's gradient
+    .confirm-popover-confirm.bgabutton_blue{ background: $bga-button-green-background; border-color: $bga-button-green-border-color;
+        &:hover, &:focus-visible{ background: $bga-button-green-hover-background; border-color: $bga-button-green-border-color; }
+        &:active{ background: $bga-button-green-active-background; border-color: $bga-button-green-border-color; }
     }
 
     //the arrow on the side facing the button, at --confirm-popover-arrow-offset along it

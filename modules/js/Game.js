@@ -3123,7 +3123,8 @@ class ConfirmPopover {
         const buttons = document.createElement('div');
         buttons.className = 'confirm-popover-buttons';
         buttons.append(//Cancel on the left, Confirm on the right, on one line
-        this.createButton('confirm-popover-cancel', _('Cancel'), () => this.close()), this.createButton('confirm-popover-confirm', _('Confirm'), () => this.confirm()));
+        this.createButton('bgabutton_gray confirm-popover-cancel', _('Cancel'), () => this.close()), //BGA's secondary button
+        this.createButton('bgabutton_blue confirm-popover-confirm', _('Confirm'), () => this.confirm()));
         const arrow = document.createElement('div');
         arrow.className = 'confirm-popover-arrow';
         arrow.setAttribute('aria-hidden', 'true');
@@ -3150,10 +3151,11 @@ class ConfirmPopover {
         this.close();
         onConfirm?.();
     }
+    //one of BGA's own buttons (.bgabutton plus its color class in className), so it follows BGA's look
     createButton(className, label, onClick) {
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'confirm-popover-button ' + className;
+        button.className = 'bgabutton confirm-popover-button ' + className;
         button.textContent = label;
         button.addEventListener('click', (event) => {
             event.stopPropagation();

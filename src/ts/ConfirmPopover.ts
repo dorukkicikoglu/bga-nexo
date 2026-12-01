@@ -67,8 +67,8 @@ export class ConfirmPopover {
         const buttons = document.createElement('div');
         buttons.className = 'confirm-popover-buttons';
         buttons.append( //Cancel on the left, Confirm on the right, on one line
-            this.createButton('confirm-popover-cancel', _('Cancel'), () => this.close()),
-            this.createButton('confirm-popover-confirm', _('Confirm'), () => this.confirm()),
+            this.createButton('bgabutton_gray confirm-popover-cancel', _('Cancel'), () => this.close()), //BGA's secondary button
+            this.createButton('bgabutton_blue confirm-popover-confirm', _('Confirm'), () => this.confirm()), //BGA's primary button, recoloured green in Game.scss
         );
 
         const arrow = document.createElement('div');
@@ -101,10 +101,11 @@ export class ConfirmPopover {
         onConfirm?.();
     }
 
+    //one of BGA's own buttons (.bgabutton plus its color class in className), so it follows BGA's look
     private createButton(className: string, label: string, onClick: () => void): HTMLButtonElement {
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'confirm-popover-button ' + className;
+        button.className = 'bgabutton confirm-popover-button ' + className;
         button.textContent = label;
         button.addEventListener('click', (event: MouseEvent) => {
             event.stopPropagation();

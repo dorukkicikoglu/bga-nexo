@@ -637,7 +637,7 @@ html.hide-stack-heights .tower-height-number {
   box-shadow: 0 5px 10px rgb(173, 173, 173);
   color: #1f1f21;
   font-size: calc(13px / var(--board-zoom, 1));
-  font-weight: bold;
+  font-weight: 400;
   line-height: 1.25;
   text-align: center;
   white-space: normal;
@@ -996,38 +996,22 @@ body .confirm-popover .confirm-popover-buttons {
 body .confirm-popover .confirm-popover-button {
   flex: 1 1 0px;
   min-width: 0px;
-  box-sizing: border-box;
-  min-height: 36px;
   margin: 0px;
-  padding: 4px 10px;
-  border-radius: calc(36px / 2);
-  font: inherit;
-  font-weight: bold;
-  line-height: 1.15;
-  cursor: pointer;
+  white-space: normal;
+  overflow-wrap: break-word;
   -webkit-tap-highlight-color: transparent;
-  transition: box-shadow 0.15s ease, border-color 0.15s ease;
 }
-body .confirm-popover .confirm-popover-confirm {
-  border: 1px solid #2a7a37;
+body .confirm-popover .confirm-popover-confirm.bgabutton_blue {
   background: linear-gradient(160deg, #4cae5b 0%, #2f8a3e 100%);
-  color: #ffffff;
-  box-shadow: 0 1px 2px rgba(40, 30, 18, 0.25), 0 3px 8px -2px rgba(40, 30, 18, 0.35);
+  border-color: #2a7a37;
 }
-body .confirm-popover .confirm-popover-confirm:hover, body .confirm-popover .confirm-popover-confirm:focus-visible {
+body .confirm-popover .confirm-popover-confirm.bgabutton_blue:hover, body .confirm-popover .confirm-popover-confirm.bgabutton_blue:focus-visible {
   background: linear-gradient(160deg, #5cc06b 0%, #36994a 100%);
-  box-shadow: 0 1px 2px rgba(40, 30, 18, 0.25), 0 3px 8px -2px rgba(40, 30, 18, 0.35), 0 0 8px rgba(60, 170, 80, 0.55);
-  outline: none;
+  border-color: #2a7a37;
 }
-body .confirm-popover .confirm-popover-cancel {
-  border: 1px solid rgba(27, 27, 29, 0.1);
-  background: linear-gradient(160deg, #ffffff 0%, #f0eee9 100%);
-  color: #1b1b1d;
-  box-shadow: 0 1px 2px rgba(40, 30, 18, 0.25), 0 3px 8px -2px rgba(40, 30, 18, 0.35);
-}
-body .confirm-popover .confirm-popover-cancel:hover, body .confirm-popover .confirm-popover-cancel:focus-visible {
-  border-color: rgba(27, 27, 29, 0.35);
-  outline: none;
+body .confirm-popover .confirm-popover-confirm.bgabutton_blue:active {
+  background: linear-gradient(160deg, #2f8a3e 0%, #2a7a37 100%);
+  border-color: #2a7a37;
 }
 body .confirm-popover .confirm-popover-arrow {
   position: absolute;
