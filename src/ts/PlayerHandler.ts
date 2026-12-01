@@ -154,6 +154,7 @@ export class PlayerHandler{
     private updateReserveCount(): void {
         this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
         this.reserveCountTextElement.textContent = (this.reserve === 1) ? _('1 Disc') : _('${n} Discs').replace('${n}', this.reserve.toString());
+        this.reserveCountTextElement.classList.toggle('empty-reserve-count', this.reserve === 0); //[BGA] no "0 Discs": hidden in place (Game.scss)
         this.updateFilledStacks();
     }
 
