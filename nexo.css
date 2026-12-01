@@ -1084,8 +1084,21 @@ body .confirm-popover[data-placement=above] .confirm-popover-arrow {
   transition: filter 0.2s ease;
 }
 
+#nexo-top-bar .top-bar-player.score-highlight-dimmed, #nexo-top-bar .top-bar-score.score-highlight-dimmed {
+  filter: opacity(0.35) saturate(0.4);
+}
+
+#nexo-top-bar .top-bar-player, #nexo-top-bar .top-bar-score {
+  transition: filter 0.2s ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .towers-layer .board-tower:not(.pending-tower) {
+    transition: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #nexo-top-bar .top-bar-player, #nexo-top-bar .top-bar-score {
     transition: none;
   }
 }
