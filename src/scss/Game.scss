@@ -1153,7 +1153,14 @@ body .confirm-popover{ position: fixed; left: 0px; top: 0px; z-index: $confirm-p
 #nexo-board.nexo-score-highlight:not(.showing-largest-groups) .towers-layer .board-tower:not(.scoring-tower):not(.pending-tower){
     filter: opacity($score-highlight-dim-opacity) saturate($score-highlight-dim-saturation); }
 .towers-layer .board-tower:not(.pending-tower){ transition: filter $score-highlight-transition ease; }
+//[BGA] a player's side shown alone (ScoreHighlightHandler.dimTopBarSides): the other player's side of the top edge (avatar,
+//reserve, its count and PASSED stamp) and their score dim the same way, with the same fade. A filter only: clicks, tooltips and
+//rects are untouched. Never at the game's end (no highlight then)
+#nexo-top-bar .top-bar-player.score-highlight-dimmed, #nexo-top-bar .top-bar-score.score-highlight-dimmed{
+    filter: opacity($score-highlight-dim-opacity) saturate($score-highlight-dim-saturation); }
+#nexo-top-bar .top-bar-player, #nexo-top-bar .top-bar-score{ transition: filter $score-highlight-transition ease; }
 @media (prefers-reduced-motion: reduce){ .towers-layer .board-tower:not(.pending-tower){ transition: none; } }
+@media (prefers-reduced-motion: reduce){ #nexo-top-bar .top-bar-player, #nexo-top-bar .top-bar-score{ transition: none; } }
 //[BGA] and every placement ring hides (the empty spots' and the replaceable towers' rings, the gold ring), for every viewer, drafting
 //or not: only the towers show. Hidden, never removed (visibility, so nothing moves): the class gone, they show exactly as they were
 #nexo-board.nexo-score-highlight:not(.showing-largest-groups) .spots-layer{ visibility: hidden; }

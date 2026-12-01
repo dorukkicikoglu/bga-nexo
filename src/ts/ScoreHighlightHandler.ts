@@ -102,6 +102,7 @@ export class ScoreHighlightHandler {
     //the highlight and the touch tooltip, both gone
     public clear(): void {
         this.shown = null;
+        this.dimTopBarSides(null);
         this.tooltipZone = null;
         this.game.tooltipHandler?.hideTouchTooltip();
         this.game.boardHandler?.clearScoringTowers();
@@ -181,6 +182,18 @@ export class ScoreHighlightHandler {
         }
     }
 
+    //[BGA] a player's side shown alone dims the other side of the top edge too (their avatar, reserve and its count and PASSED
+    //stamp, and their score), like the board's dimmed towers (Game.scss: .score-highlight-dimmed, a filter only, so clicks and
+    //the touch tooltip are untouched); the scoreboard dims nothing, nor does no zone. A switch moves the class, so both fade
+    private dimTopBarSides(zone: ScoreHighlightZone | null): void {
+        const dimmedSide = (zone && zone.key !== 'scoreboard') ? (zone.key === 'left' ? 'right' : 'left') : null;
+        for(const side of ['left', 'right'] as TopBarSide[]){
+            const dim = side === dimmedSide;
+            document.querySelector(`#nexo-top-bar .top-bar-player[data-side="${side}"]`)?.classList.toggle('score-highlight-dimmed', dim);
+            document.querySelector(`#nexo-top-bar .top-bar-score[data-side="${side}"]`)?.classList.toggle('score-highlight-dimmed', dim);
+        }
+    }
+
     //a zone's highlight, from nothing or switching from another zone: a new start either way, so its towers hop once
     private show(zone: ScoreHighlightZone): void {
         if(this.isGameOver()){ //never expected: disable came first
@@ -194,6 +207,7 @@ export class ScoreHighlightHandler {
         if(!this.game.boardHandler.showScoringTowers(zone.playerIDs, hideDraft))
             return;
         this.shown = zone;
+        this.dimTopBarSides(zone);
         this.game.boardHandler.hopScoringTowers(); //once per start or switch: never again while it stays on
         if(hideDraft)
             this.game.confirmPopover.close(); //a question about the draft, which is hidden: the confirm button asks again
