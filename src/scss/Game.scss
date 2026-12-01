@@ -798,8 +798,11 @@ $passed-banner-flight-easing: ease-in-out;
 }
 
 //the "Always show stack heights" preference off (PrefHandler.applyStackHeights, a class on <html>): no number on any tower, on the
-//board, the flying copies or the log rows (a drafted tower's count badge stays). The numbers stay in the page, only hidden
-html.hide-stack-heights .tower-height-number{ display: none; }
+//board, the flying copies or the log rows (a drafted tower's count badge stays). The numbers stay in the page, only hidden.
+//"Mobile only" (hide-stack-heights-desktop): the same, but only outside BGA's mobile layout (body.mobile_version, which BGA
+//toggles itself when the layout changes)
+html.hide-stack-heights .tower-height-number,
+html.hide-stack-heights-desktop body:not(.mobile_version) .tower-height-number{ display: none; }
 
 //end towers
 
