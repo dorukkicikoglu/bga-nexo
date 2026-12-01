@@ -1452,6 +1452,9 @@ html.nexo-no-container-units .top-bar-scoreboard {
 .top-bar-player .reserve-count-main .reserve-count-text {
   flex: none;
 }
+.top-bar-player .reserve-count-main .reserve-count-text.empty-reserve-count {
+  visibility: hidden;
+}
 .top-bar-player[data-side=left] .reserve-count-label {
   left: 0px;
   flex-direction: row-reverse;

@@ -892,7 +892,8 @@ Deploy `nexo.css`. No server or TS change. Check on a phone (BGA's mobile layout
 Deploy `modules/js/Game.js` and `nexo.css`. No server change. Check on a phone (BGA's mobile layout), as red and as black, then on desktop.
 
 - [ ] Under each player's reserve stacks: "25 Discs ———" at the start, the text in the player's color (red, or dark for black) at the avatar's end, one line in the same color from it towards the centre (mirrored on the right player: "——— 25 Discs"). No line on the avatar's side.
-- [ ] The line ends exactly at the outer edge of the last stack holding a disc (a stack with one disc counts whole). With 1 or 2 filled stacks, or 0 discs, only the text shows (no stub); from 3 stacks the line shows.
+- [ ] The line ends exactly at the outer edge of the last stack holding a disc (a stack with one disc counts whole). With 1 or 2 filled stacks, only the text shows (no stub); from 3 stacks the line shows.
+- [ ] 0 discs (`debug_setReserves(0, 0)`, or a player who placed their last disc): no "0 Discs" text and no line under the empty stacks, and nothing moves: the empty stacks' outlines, the avatar, the scores and the PASSED stamp stay exactly where they were. On a replacement of that player's tower, the count comes back ("2 Discs" and so on) as their discs fly back, in the same place.
 - [ ] Short line: with 4 or 5 filled stacks, a short line (about 8 to 10px) on the avatar's side of the text, the same gap from it as the long line ("– 25 Discs ———", mirrored on the right). With 3 stacks or fewer, no short line and the text starts at the avatar end. It never changes length.
 - [ ] During a turn the line shrinks as the mover's last disc of a stack leaves, and on a replacement it grows only when the first disc landing on an empty stack lands, not before; about 0.2s each, none with reduced motion.
 - [ ] One disc left (`debug_setReserves(1, 1)`): "1 Disc".
