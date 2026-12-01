@@ -30,8 +30,9 @@ export type SlideOptions = {
     onDiscLanded?: (landingDisc: HTMLDivElement) => void; //animateTowerSlideAway: a disc has landed and its reserve disc shows
 };
 
-//[BGA] whether the engine divides getBoundingClientRect()'s position and size by an ancestor's CSS zoom (Game.getZoomRectModel)
-type ZoomRectModel = { positionDivided: boolean; sizeDivided: boolean; };
+//[BGA] whether the engine divides getBoundingClientRect()'s position and size by an ancestor's CSS zoom (Game.getZoomRectModel),
+//and whether it divides the position on the page before taking the scroll off (Game.isScrollAfterZoom; null: not tested yet)
+type ZoomRectModel = { positionDivided: boolean; sizeDivided: boolean; scrollAfterZoom: boolean | null; };
 
 export class Game {
     //every board animation's timing, in one place to tune them together (BoardHandler reads them too)
@@ -78,6 +79,7 @@ export class Game {
     public static readonly ZOOM_MIN = 0.2; //BGA's zoom on the game area, read up the chain (getEffectiveZoom): outside these, not trusted
     public static readonly ZOOM_MAX = 3;
     public static readonly ZOOM_CROSS_CHECK_TOLERANCE = 0.05; //nor when BGA's --bga-game-zoom is set and differs by more than this share
+    private static readonly ZOOM_SCROLL_TEST_MIN = 2; //px of scroll from which isScrollAfterZoom can tell the two orders apart (below, they differ by under 1px)
     private static zoomRectModel: ZoomRectModel | null = null; //getZoomRectModel's one test
     public static readonly CONTAINER_UNITS_FALLBACK_CLASS = 'nexo-no-container-units'; //on <html> when container query units don't resolve our pattern (detectContainerUnits): Game.scss's without-container-units fallbacks apply
     //[BGA] a pass (PlayerHandler.animatePass): the big PASSED stamp pops in at the centre, holds, flies onto the player
@@ -365,7 +367,12 @@ export class Game {
     //runs CSS zoom's legacy model: getBoundingClientRect() of an element under a zoomed ancestor (BGA's mobile scaling, zoom on
     //#page-content) comes back divided by that zoom (WebKit bugs 77998, 185034); Chrome 128+ and Firefox return screen px. In
     //the legacy model the rect is multiplied back by the element's effective zoom, its position and its size each only if the
-    //engine divides them (getZoomRectModel). Not yet confirmed on a real iPhone (ConfirmPopover, the board's mobile fit)
+    //engine divides them (getZoomRectModel). The position also depends on when the page's scroll is taken off: WebKit divides
+    //the position on the page by the zoom, then takes the scroll off (page / zoom - scroll), so multiplying the rect alone put
+    //it scroll * (1 - zoom) too far down once the page was scrolled ("Confirm anyway?" well below its button, more the further
+    //down, BrowserStack iPhone SE iOS 15); the scroll is added back before multiplying and taken off after. An engine taking
+    //the scroll off first ((page - scroll) / zoom) is only multiplied (isScrollAfterZoom). Not yet confirmed on a real iPhone
+    //(ConfirmPopover, the board's mobile fit)
     public static getScreenRect(element: Element): DOMRect {
         const rect = element.getBoundingClientRect();
         const model = Game.getZoomRectModel();
@@ -373,9 +380,21 @@ export class Game {
             return rect;
 
         const zoom = Game.getEffectiveZoom(element);
-        const positionScale = model.positionDivided ? zoom : 1;
+        let left = rect.left;
+        let top = rect.top;
+        if(model.positionDivided){
+            const scrollX = window.scrollX;
+            const scrollY = window.scrollY;
+            if(Game.isScrollAfterZoom(model, scrollX, scrollY)){
+                left = (left + scrollX) * zoom - scrollX;
+                top = (top + scrollY) * zoom - scrollY;
+            }else{
+                left *= zoom;
+                top *= zoom;
+            }
+        }
         const sizeScale = model.sizeDivided ? zoom : 1;
-        return new DOMRect(rect.left * positionScale, rect.top * positionScale, rect.width * sizeScale, rect.height * sizeScale);
+        return new DOMRect(left, top, rect.width * sizeScale, rect.height * sizeScale);
     }
 
     //the product of the zoom of the element and of every ancestor up to <html> (1 where there is none)
@@ -398,7 +417,7 @@ export class Game {
         if(Game.zoomRectModel)
             return Game.zoomRectModel;
         if(typeof CSS === 'undefined' || !CSS.supports?.('zoom', '2'))
-            return Game.zoomRectModel = { positionDivided: false, sizeDivided: false };
+            return Game.zoomRectModel = { positionDivided: false, sizeDivided: false, scrollAfterZoom: null };
 
         const boxStyle = 'position: absolute; left: 10px; top: 0px; width: 10px; height: 1px;';
         const host = document.createElement('div');
@@ -423,8 +442,44 @@ export class Game {
         Game.zoomRectModel = {
             positionDivided: isDivided(zoomedBoxRect.left - zoomedRect.left, plainRect.left - hostRect.left),
             sizeDivided: isDivided(zoomedBoxRect.width, plainRect.width),
+            scrollAfterZoom: null,
         };
         return Game.zoomRectModel;
+    }
+
+    //[BGA] for a positionDivided engine: whether it divides the position on the page by the zoom before taking the scroll off
+    //(WebKit's Document::convertAbsoluteToClientRect: absoluteToDocumentRect, then documentToClientOffset), or after. Only a
+    //scrolled page tells them apart (at scroll 0 both give the same rect), so it is tested once, the first time the page is
+    //scrolled by ZOOM_SCROLL_TEST_MIN or more: a host at its containing block's top-left, page position P, and a zoom: 2 box at
+    //the same place. Scrolled by S, the host (no zoom) is at P - S either way; the box is at P / 2 - S when the zoom comes first,
+    //(P - S) / 2 when the scroll does: the one whose P matches the host's is the engine's. Until then (or if neither matches,
+    //never expected), the zoom first, WebKit's current order; below ZOOM_SCROLL_TEST_MIN both orders differ by under 1px
+    private static isScrollAfterZoom(model: ZoomRectModel, scrollX: number, scrollY: number): boolean {
+        if(model.scrollAfterZoom !== null)
+            return model.scrollAfterZoom;
+        const useY = Math.abs(scrollY) >= Math.abs(scrollX);
+        const scroll = useY ? scrollY : scrollX;
+        if(Math.abs(scroll) < Game.ZOOM_SCROLL_TEST_MIN)
+            return true;
+
+        const host = document.createElement('div');
+        host.style.cssText = 'position: absolute; left: 0px; top: 0px; width: 10px; height: 10px; visibility: hidden; pointer-events: none;';
+        const zoomed = document.createElement('div');
+        zoomed.style.cssText = 'position: absolute; left: 0px; top: 0px; width: 10px; height: 10px; zoom: 2;';
+        host.appendChild(zoomed);
+        document.body.appendChild(host);
+        const hostRect = host.getBoundingClientRect();
+        const zoomedRect = zoomed.getBoundingClientRect();
+        host.remove();
+
+        const hostPosition = useY ? hostRect.top : hostRect.left;
+        const zoomedPosition = useY ? zoomedRect.top : zoomedRect.left;
+        const zoomFirstError = Math.abs((zoomedPosition + scroll) * 2 - (hostPosition + scroll)); //P / 2 - S: back to P
+        const scrollFirstError = Math.abs(zoomedPosition * 2 - hostPosition); //(P - S) / 2: back to P - S
+        if(Math.min(zoomFirstError, scrollFirstError) > Math.abs(scroll) / 2)
+            return true; //neither: not decided, tested again on the next call
+        model.scrollAfterZoom = zoomFirstError <= scrollFirstError;
+        return model.scrollAfterZoom;
     }
 
     //[BGA] puts CONTAINER_UNITS_FALLBACK_CLASS on <html> unless container query units resolve our exact pattern: a 200px container

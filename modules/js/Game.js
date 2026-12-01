@@ -3062,7 +3062,12 @@ BackgroundHandler.instance = null; //guards against second layers if the game se
  * The anchor gap and the edge margin come from Game.scss (--confirm-popover-anchor-gap, --confirm-popover-edge-margin)
  *
  * [BGA] Every rect is read through Game.getScreenRect(): under BGA's mobile zoom, WebKit's getBoundingClientRect() put the card
- * about 1 / zoom too far right and down, clamped into the screen's bottom-right corner (see Game.getScreenRect)
+ * about 1 / zoom too far right and down, clamped into the screen's bottom-right corner, then, once that was fixed, scroll *
+ * (1 - zoom) too low on a scrolled page (see Game.getScreenRect)
+ *
+ * [BGA] BGA's floating round buttons (the rewind / replay and chat bubbles, fixed in the window's bottom-right corner) paint over
+ * the card: when the card below the button would overlap them, it opens above instead, if it fits there (getFloatingObstacle).
+ * Nothing found, or no elementsFromPoint: placed as before. BGA's z-indexes are untouched
  */
 class ConfirmPopover {
     constructor(game) {
@@ -3162,9 +3167,9 @@ class ConfirmPopover {
             this.reposition();
         });
     }
-    //below the confirm button when the card fits there, else above it (else wherever has more room), then kept inside the game
-    //area and the viewport across (the viewport alone when the game area is narrower than the card) and inside the viewport
-    //down (below a fixed BGA top bar). The arrow keeps pointing at the button's centre
+    //below the confirm button when the card fits there and misses BGA's floating buttons, else above it (else wherever has more
+    //room), then kept inside the game area and the viewport across (the viewport alone when the game area is narrower than the
+    //card) and inside the viewport down (below a fixed BGA top bar). The arrow keeps pointing at the button's centre
     reposition() {
         if (!this.popoverElement)
             return;
@@ -3185,12 +3190,6 @@ class ConfirmPopover {
         const viewportWidth = document.documentElement.clientWidth; //leaves out a vertical scrollbar, which innerWidth counts
         const viewportHeight = window.innerHeight;
         const minTop = this.getMinTop(margin);
-        const belowTop = anchorRect.bottom + gap;
-        const aboveTop = anchorRect.top - gap - height;
-        const roomBelow = viewportHeight - margin - belowTop;
-        const roomAbove = aboveTop - minTop;
-        const placement = (roomBelow >= height || roomBelow >= roomAbove + height) ? 'below' : 'above';
-        const top = Math.max(minTop, Math.min(placement === 'below' ? belowTop : aboveTop, viewportHeight - margin - height));
         let minLeft = margin;
         let maxLeft = viewportWidth - margin - width;
         const gameArea = this.game.bga.gameArea.getElement();
@@ -3205,10 +3204,69 @@ class ConfirmPopover {
         }
         const centerX = anchorRect.left + anchorRect.width / 2;
         const left = Math.max(minLeft, Math.min(centerX - width / 2, maxLeft));
+        const belowTop = anchorRect.bottom + gap;
+        const aboveTop = anchorRect.top - gap - height;
+        const roomBelow = viewportHeight - margin - belowTop;
+        const roomAbove = aboveTop - minTop;
+        const clampTop = (candidate) => Math.max(minTop, Math.min(candidate, viewportHeight - margin - height));
+        let placement = (roomBelow >= height || roomBelow >= roomAbove + height) ? 'below' : 'above';
+        if (placement === 'below' && roomAbove >= height
+            && this.getFloatingObstacle(new DOMRect(left, clampTop(belowTop), width, height), anchorRect))
+            placement = 'above';
+        const top = clampTop(placement === 'below' ? belowTop : aboveTop);
         this.popoverElement.style.left = `${left / popoverZoom}px`;
         this.popoverElement.style.top = `${top / popoverZoom}px`;
         this.popoverElement.setAttribute('data-placement', placement);
         this.popoverElement.style.setProperty('--confirm-popover-arrow-offset', `${Math.max(16, Math.min(width - 16, centerX - left)) / popoverZoom}px`);
+    }
+    //[BGA] the first of BGA's floating buttons found in the card's place (screen px), or null: points every FLOATING_SCAN_STEP
+    //across the place (its last row and column on its edges) are hit-tested with elementsFromPoint, which lists every element
+    //at a point, the card itself included (skipped), like BackgroundHandler.measureFloatingButtons: an element fixed in place
+    //(itself or an ancestor position: fixed, not body or html), no taller than FLOATING_MAX_HEIGHT_SHARE of the window, inside
+    //a fixed element no taller either, and below the confirm button's centre (never BGA's top bar or a pinned status bar). Our
+    //own layers take no clicks, so they are never listed
+    getFloatingObstacle(place, anchorRect) {
+        if (typeof document.elementsFromPoint !== 'function' || !(place.width > 0) || !(place.height > 0))
+            return null;
+        const root = document.documentElement;
+        const maxHeight = window.innerHeight * ConfirmPopover.FLOATING_MAX_HEIGHT_SHARE;
+        const anchorCenterY = anchorRect.top + anchorRect.height / 2;
+        const fixedRoots = new Map(); //each element's nearest position: fixed ancestor (or itself), null if none
+        const getFixedRoot = (element) => {
+            if (fixedRoots.has(element))
+                return fixedRoots.get(element);
+            const fixedRoot = element === document.body || element === root ? null
+                : getComputedStyle(element).position === 'fixed' ? element
+                    : element.parentElement ? getFixedRoot(element.parentElement) : null;
+            fixedRoots.set(element, fixedRoot);
+            return fixedRoot;
+        };
+        const isObstacle = (element) => {
+            if (this.popoverElement?.contains(element))
+                return false;
+            const fixedRoot = getFixedRoot(element);
+            if (!fixedRoot || Game.getScreenRect(fixedRoot).height > maxHeight)
+                return false;
+            const rect = Game.getScreenRect(element);
+            return rect.height > 0 && rect.height <= maxHeight && rect.top + rect.height / 2 > anchorCenterY;
+        };
+        const step = ConfirmPopover.FLOATING_SCAN_STEP;
+        const getPoints = (start, size) => {
+            const points = [];
+            for (let offset = 1; offset < size - 1; offset += step)
+                points.push(start + offset);
+            points.push(start + size - 1);
+            return points;
+        };
+        const xs = getPoints(place.left, place.width);
+        for (const y of getPoints(place.top, place.height)) {
+            for (const x of xs) {
+                const obstacle = document.elementsFromPoint(x, y).find(isObstacle);
+                if (obstacle)
+                    return obstacle;
+            }
+        }
+        return null;
     }
     //the card never goes under BGA's top bar when it is fixed (it paints over everything on mobile)
     getMinTop(margin) {
@@ -3218,6 +3276,8 @@ class ConfirmPopover {
         return Math.max(margin, Game.getScreenRect(topBar).bottom + margin);
     }
 }
+ConfirmPopover.FLOATING_SCAN_STEP = 12; //screen px between the points getFloatingObstacle hit-tests in the card's place (BackgroundHandler's FLOATING_BUTTONS_SCAN_STEP)
+ConfirmPopover.FLOATING_MAX_HEIGHT_SHARE = 0.4; //of the window: anything fixed taller is not a floating button (the loading screen, an open chat window; BackgroundHandler's)
 
 /**
  *------
@@ -3460,16 +3520,34 @@ class Game {
     //runs CSS zoom's legacy model: getBoundingClientRect() of an element under a zoomed ancestor (BGA's mobile scaling, zoom on
     //#page-content) comes back divided by that zoom (WebKit bugs 77998, 185034); Chrome 128+ and Firefox return screen px. In
     //the legacy model the rect is multiplied back by the element's effective zoom, its position and its size each only if the
-    //engine divides them (getZoomRectModel). Not yet confirmed on a real iPhone (ConfirmPopover, the board's mobile fit)
+    //engine divides them (getZoomRectModel). The position also depends on when the page's scroll is taken off: WebKit divides
+    //the position on the page by the zoom, then takes the scroll off (page / zoom - scroll), so multiplying the rect alone put
+    //it scroll * (1 - zoom) too far down once the page was scrolled ("Confirm anyway?" well below its button, more the further
+    //down, BrowserStack iPhone SE iOS 15); the scroll is added back before multiplying and taken off after. An engine taking
+    //the scroll off first ((page - scroll) / zoom) is only multiplied (isScrollAfterZoom). Not yet confirmed on a real iPhone
+    //(ConfirmPopover, the board's mobile fit)
     static getScreenRect(element) {
         const rect = element.getBoundingClientRect();
         const model = Game.getZoomRectModel();
         if (!model.positionDivided && !model.sizeDivided)
             return rect;
         const zoom = Game.getEffectiveZoom(element);
-        const positionScale = model.positionDivided ? zoom : 1;
+        let left = rect.left;
+        let top = rect.top;
+        if (model.positionDivided) {
+            const scrollX = window.scrollX;
+            const scrollY = window.scrollY;
+            if (Game.isScrollAfterZoom(model, scrollX, scrollY)) {
+                left = (left + scrollX) * zoom - scrollX;
+                top = (top + scrollY) * zoom - scrollY;
+            }
+            else {
+                left *= zoom;
+                top *= zoom;
+            }
+        }
         const sizeScale = model.sizeDivided ? zoom : 1;
-        return new DOMRect(rect.left * positionScale, rect.top * positionScale, rect.width * sizeScale, rect.height * sizeScale);
+        return new DOMRect(left, top, rect.width * sizeScale, rect.height * sizeScale);
     }
     //the product of the zoom of the element and of every ancestor up to <html> (1 where there is none)
     static getEffectiveZoom(element) {
@@ -3490,7 +3568,7 @@ class Game {
         if (Game.zoomRectModel)
             return Game.zoomRectModel;
         if (typeof CSS === 'undefined' || !CSS.supports?.('zoom', '2'))
-            return Game.zoomRectModel = { positionDivided: false, sizeDivided: false };
+            return Game.zoomRectModel = { positionDivided: false, sizeDivided: false, scrollAfterZoom: null };
         const boxStyle = 'position: absolute; left: 10px; top: 0px; width: 10px; height: 1px;';
         const host = document.createElement('div');
         host.style.cssText = 'position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; visibility: hidden; pointer-events: none;';
@@ -3512,8 +3590,41 @@ class Game {
         Game.zoomRectModel = {
             positionDivided: isDivided(zoomedBoxRect.left - zoomedRect.left, plainRect.left - hostRect.left),
             sizeDivided: isDivided(zoomedBoxRect.width, plainRect.width),
+            scrollAfterZoom: null,
         };
         return Game.zoomRectModel;
+    }
+    //[BGA] for a positionDivided engine: whether it divides the position on the page by the zoom before taking the scroll off
+    //(WebKit's Document::convertAbsoluteToClientRect: absoluteToDocumentRect, then documentToClientOffset), or after. Only a
+    //scrolled page tells them apart (at scroll 0 both give the same rect), so it is tested once, the first time the page is
+    //scrolled by ZOOM_SCROLL_TEST_MIN or more: a host at its containing block's top-left, page position P, and a zoom: 2 box at
+    //the same place. Scrolled by S, the host (no zoom) is at P - S either way; the box is at P / 2 - S when the zoom comes first,
+    //(P - S) / 2 when the scroll does: the one whose P matches the host's is the engine's. Until then (or if neither matches,
+    //never expected), the zoom first, WebKit's current order; below ZOOM_SCROLL_TEST_MIN both orders differ by under 1px
+    static isScrollAfterZoom(model, scrollX, scrollY) {
+        if (model.scrollAfterZoom !== null)
+            return model.scrollAfterZoom;
+        const useY = Math.abs(scrollY) >= Math.abs(scrollX);
+        const scroll = useY ? scrollY : scrollX;
+        if (Math.abs(scroll) < Game.ZOOM_SCROLL_TEST_MIN)
+            return true;
+        const host = document.createElement('div');
+        host.style.cssText = 'position: absolute; left: 0px; top: 0px; width: 10px; height: 10px; visibility: hidden; pointer-events: none;';
+        const zoomed = document.createElement('div');
+        zoomed.style.cssText = 'position: absolute; left: 0px; top: 0px; width: 10px; height: 10px; zoom: 2;';
+        host.appendChild(zoomed);
+        document.body.appendChild(host);
+        const hostRect = host.getBoundingClientRect();
+        const zoomedRect = zoomed.getBoundingClientRect();
+        host.remove();
+        const hostPosition = useY ? hostRect.top : hostRect.left;
+        const zoomedPosition = useY ? zoomedRect.top : zoomedRect.left;
+        const zoomFirstError = Math.abs((zoomedPosition + scroll) * 2 - (hostPosition + scroll)); //P / 2 - S: back to P
+        const scrollFirstError = Math.abs(zoomedPosition * 2 - hostPosition); //(P - S) / 2: back to P - S
+        if (Math.min(zoomFirstError, scrollFirstError) > Math.abs(scroll) / 2)
+            return true; //neither: not decided, tested again on the next call
+        model.scrollAfterZoom = zoomFirstError <= scrollFirstError;
+        return model.scrollAfterZoom;
     }
     //[BGA] puts CONTAINER_UNITS_FALLBACK_CLASS on <html> unless container query units resolve our exact pattern: a 200px container
     //declares a custom property with 50cqw inside calc() inside min(), and a child reading it as its width must measure 100px.
@@ -3704,6 +3815,7 @@ Game.BOARD_FIT_RESIZE_SETTLE_WINDOW = 1000; //ms after a real resize or rotation
 Game.ZOOM_MIN = 0.2; //BGA's zoom on the game area, read up the chain (getEffectiveZoom): outside these, not trusted
 Game.ZOOM_MAX = 3;
 Game.ZOOM_CROSS_CHECK_TOLERANCE = 0.05; //nor when BGA's --bga-game-zoom is set and differs by more than this share
+Game.ZOOM_SCROLL_TEST_MIN = 2; //px of scroll from which isScrollAfterZoom can tell the two orders apart (below, they differ by under 1px)
 Game.zoomRectModel = null; //getZoomRectModel's one test
 Game.CONTAINER_UNITS_FALLBACK_CLASS = 'nexo-no-container-units'; //on <html> when container query units don't resolve our pattern (detectContainerUnits): Game.scss's without-container-units fallbacks apply
 //[BGA] a pass (PlayerHandler.animatePass): the big PASSED stamp pops in at the centre, holds, flies onto the player
