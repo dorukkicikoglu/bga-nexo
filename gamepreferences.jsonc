@@ -27,11 +27,14 @@
   "100": {
     "name": "Always show stack heights",
     "values": {
+      "2": {
+        "name": "Disabled"
+      },
       "1": {
         "name": "Enabled"
       },
-      "2": {
-        "name": "Disabled"
+      "3": {
+        "name": "Mobile only"
       }
     },
     "default": 2

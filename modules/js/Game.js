@@ -2762,13 +2762,18 @@ class PrefHandler {
     }
     //game specific functions
     //one class on <html>, so it reaches every tower: the board, the flying copies (in <body>) and the log rows. Any value other
-    //than Disabled is Enabled (also a missing value, as for a spectator with no saved preference); the default is Disabled
+    //than Disabled or Mobile only is Enabled (also a missing value, as for a spectator with no saved preference); the default is
+    //Disabled. Mobile only sets its own class, which the CSS applies only without body.mobile_version (BGA's own switch), so it
+    //follows BGA's layout changes (a resize across its breakpoint) with nothing to listen to here
     applyStackHeights(prefValue) {
         document.documentElement.classList.toggle('hide-stack-heights', prefValue == PrefHandler.STACK_HEIGHTS_DISABLED);
+        document.documentElement.classList.toggle('hide-stack-heights-desktop', prefValue == PrefHandler.STACK_HEIGHTS_MOBILE_ONLY);
     }
 }
-//"Always show stack heights" (gamepreferences.jsonc, pref 100): the height number on top of every tower, 1 Enabled, 2 Disabled
+//"Always show stack heights" (gamepreferences.jsonc, pref 100): the height number on top of every tower, 1 Enabled, 2 Disabled,
+//3 Mobile only (Enabled in BGA's mobile layout, Disabled in its desktop layout)
 PrefHandler.STACK_HEIGHTS_DISABLED = 2;
+PrefHandler.STACK_HEIGHTS_MOBILE_ONLY = 3;
 //Game.php $userPrefs, for gamedatas without pref_names: a replay starts from the gamedatas saved when its game began, so a
 //game begun before a preference existed has no pref_names (or lacks the newer ones). Keep in sync with Game.php
 PrefHandler.DEFAULT_PREF_NAMES = {

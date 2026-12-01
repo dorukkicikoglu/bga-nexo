@@ -76,7 +76,7 @@ None.
 
 ## Preferences [BGA]
 
-- **Always show stack heights** (pref 100, `show_stack_heights`): Enabled (1) / Disabled (2, default since 2026-11-27; Enabled until then). Disabled hides the height number on top of every tower: on the board, the flying towers and the log rows (a drafted tower's count badge stays). Display only, applied at once (no reload).
+- **Always show stack heights** (pref 100, `show_stack_heights`), in the menu's order: Disabled (2, default since 2026-11-27; Enabled until then) / Enabled (1) / Mobile only (3, 2026-12-01: Enabled in BGA's mobile layout, Disabled in its desktop layout, following BGA when it switches layouts). The ids keep their values whatever the order, so saved preferences stay valid. Disabled hides the height number on top of every tower: on the board, the flying towers and the log rows (a drafted tower's count badge stays). Display only, applied at once (no reload).
 
 ## Hidden information
 

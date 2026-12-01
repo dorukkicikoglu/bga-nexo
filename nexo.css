@@ -294,7 +294,8 @@ body .sliding-clone {
   opacity: 0.25;
 }
 
-html.hide-stack-heights .tower-height-number {
+html.hide-stack-heights .tower-height-number,
+html.hide-stack-heights-desktop body:not(.mobile_version) .tower-height-number {
   display: none;
 }
 
