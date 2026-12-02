@@ -949,3 +949,14 @@ Deploy `modules/js/Game.js` and `nexo.css`. No server change. Check on an iPhone
 - [ ] "Confirm anyway?" still opens under the confirm button.
 - [ ] Desktop: the board sizes exactly as before.
 
+## After M1: disc count everywhere
+
+Deploy `nexo.css` (and `modules/js/Game.js`: comments only). No server change. Check on desktop at a few window sizes (e.g. 1366 x 768, 1440 x 900, 1920 x 1080), as red and as black, then on a phone.
+
+- [ ] Desktop: under each player's reserve stacks, the count in their color ("25 Discs", the line towards the centre ending at the last filled stack; mirrored on the right). Same rules as on a phone: no stub (with 1 to 3 filled stacks only the text), the short line on the avatar's side with 4 or 5 filled stacks, "1 Disc", nothing at 0 (nothing moves), the line following discs as they leave and land.
+- [ ] Desktop: the stacks and the label together are centred on the avatar's height (the stacks sit a little higher than before); the scores and the PASSED stamp (`gameui.debug_passAnim(2)`) unchanged, the stamp still on the stacks.
+- [ ] Desktop: the label covers no spot, ring or tower of the board's top row (draft along the top row, `debug_fillBoard`), at every window size; the stacks don't touch the board's top edge.
+- [ ] Desktop: the text's size looks right next to the stacks and the scores (about 12px on 1366 x 768, 18px on a 100px spot). If it looks too big, say so: a separate desktop size is easy to add.
+- [ ] No thin line under the text when the line is hidden (1 to 3 filled stacks), desktop and phone, at a few window sizes.
+- [ ] Tablet (BGA's desktop layout, e.g. an iPad): the same as desktop.
+- [ ] Phone, upright and sideways: everything exactly as before.

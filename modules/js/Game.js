@@ -1850,7 +1850,7 @@ class PlayerHandler {
         this.updateReserveCount();
         return addedDiscs;
     }
-    //the reserve's count, wherever it shows: the tooltip and, on mobile, the label under the stacks. Both read this.reserve, set
+    //the reserve's count, wherever it shows: the tooltip and the label under the stacks. Both read this.reserve, set
     //by setReserve(), takeDiscs() and addDiscs(), so they change together with the stacks
     updateReserveCount() {
         this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
@@ -1858,7 +1858,7 @@ class PlayerHandler {
         this.reserveCountTextElement.classList.toggle('empty-reserve-count', this.reserve === 0); //[BGA] no "0 Discs": hidden in place (Game.scss)
         this.updateFilledStacks();
     }
-    //[BGA] how many stacks show at least one disc, as --filled-stacks on the side: the mobile count label's line spans them (Game.scss).
+    //[BGA] how many stacks show at least one disc, as --filled-stacks on the side: the count label's line spans them (Game.scss).
     //Counted on the stacks as they show, not on this.reserve: a disc on its way back (addDiscs, hidden) counts only once it has
     //landed (Game.animateTowerSlideAway calls this then), and a taken disc (takeDiscs) is already gone. Filled from the avatar, so
     //they are always the first ones
@@ -2728,7 +2728,7 @@ class TooltipHandler {
             this.placeTouchTooltip();
         });
     }
-    //its top on the side's bottom edge (or the reserve count label's, mobile only, which reaches a little below it), its arrow over
+    //its top on the side's bottom edge (or the reserve count label's, when it reaches a little below it), its arrow over
     //the reserve's centre, shifted sideways only to stay inside the board's width
     placeTouchTooltip() {
         const element = this.touchTooltip?.element;
@@ -2748,7 +2748,7 @@ class TooltipHandler {
         const left = Math.min(maxLeft, Math.max(minLeft, anchorX - width / 2));
         element.style.left = `${left}px`;
         const countLabel = side.querySelector('.reserve-count-label');
-        const countLabelBottom = countLabel ? Game.getScreenRect(countLabel).bottom : 0; //0 when hidden (desktop)
+        const countLabelBottom = countLabel ? Game.getScreenRect(countLabel).bottom : 0;
         element.style.top = `${Math.max(sideRect.bottom, countLabelBottom)}px`;
         const connector = element.querySelector('.dijitTooltipConnector');
         const connectorWidth = Game.getScreenRect(connector).width;
