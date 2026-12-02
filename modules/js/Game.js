@@ -2381,6 +2381,17 @@ LogHighlightHandler.TAP_HINT_STORAGE_KEY = 'nexo.logTapHintSeen';
 LogHighlightHandler.LOG_CLOSE_STABLE_FRAMES = 3;
 
 /**
+ *------
+ * BGA framework: Gregory Isabelli & Emmanuel Colin & BoardGameArena
+ * Nexo implementation : © Doruk Kicikoglu <doruk.kicikoglu@gmail.com>
+ *
+ * This code has been produced on the BGA studio platform for use on http://boardgamearena.com.
+ * See http://en.boardgamearena.com/#!doc/Studio for more information.
+ * -----
+ *
+ * ScoreHighlightHandler.ts
+ */
+/**
  * [BGA] The board's top edge shows what the scores count, on the saved board: three zones (getZones), the scoreboard (both
  * players' largest areas) and each player's side (.top-bar-player: their avatar, reserve and the band up to the scoreboard; that
  * player's area alone, the side mapped to its player by Game.getTopBarSide). The zone's areas stay as they are (one each: the
@@ -2389,7 +2400,8 @@ LogHighlightHandler.LOG_CLOSE_STABLE_FRAMES = 3;
  * html.nexo-saved-board-view: the board, the status bar's icons and the scoreboard as if nothing were drafted) and comes back
  * exactly as it was when it clears; "Confirm anyway?" closes. The highlighted towers hop once as it starts and on every switch to
  * another zone (the log rows' hop, BoardHandler.hopScoringTowers; none with reduced motion), stopped at once if it clears mid-hop.
- * A mouse or a pen (pointerType not 'touch') shows a zone as it enters it (pointerenter) and switches as it moves into another:
+ * A mouse or a pen (pointerType not 'touch') shows a zone once it has rested Game.SCORE_HIGHLIGHT_HOVER_DELAY on the zones (a pointer
+ * just passing over shows nothing; onPointerEnter) and, once shown, switches at once as it moves into another:
  * leaving a zone for another (pointerleave's relatedTarget) clears nothing, so the saved view never flickers; leaving for
  * anywhere else clears it, so a click on the board always finds the draft back.
  * A touch never hovers. A tap on a zone, of any length (a touch pointerdown then pointerup within TAP_MOVE_TOLERANCE, not a click,
@@ -2414,6 +2426,8 @@ class ScoreHighlightHandler {
         this.highlightOff = false; //the game is over (disable)
         this.tapStart = null; //a touch on a zone, until it lifts
         this.swallowBoardClick = false; //a touch on the board's column cleared the highlight: its click does nothing else
+        this.hoverTimer = 0; //a mouse or pen's wait before the highlight starts (Game.SCORE_HIGHLIGHT_HOVER_DELAY), 0 when none
+        this.hoverZone = null; //the zone the pointer is in while it waits: the one shown when the wait ends
         this.zones = this.getZones();
         if (this.zones.length === 0)
             return;
@@ -2452,24 +2466,47 @@ class ScoreHighlightHandler {
         this.clear();
         this.highlightOff = true;
     }
-    //the highlight and the touch tooltip, both gone
+    //the highlight and the touch tooltip, both gone, and a hover still waiting to start it: every way it ends (leaving the zones, the
+    //turn changing, towers starting to fly, the game's end) goes through here
     clear() {
+        this.cancelHover();
         this.shown = null;
         this.dimTopBarSides(null);
         this.tooltipZone = null;
         this.game.tooltipHandler?.hideTouchTooltip();
         this.game.boardHandler?.clearScoringTowers();
     }
+    //[BGA] a mouse or pen: with a highlight showing, a switch at once; with none, it starts only after resting
+    //Game.SCORE_HIGHLIGHT_HOVER_DELAY on the zones, on the zone the pointer is in by then (moving to another one meanwhile keeps the
+    //wait running), so a pointer just passing over shows nothing
     onPointerEnter(event, zone) {
         if (event.pointerType === 'touch')
             return;
-        this.show(zone);
+        if (this.shown) {
+            this.show(zone);
+            return;
+        }
+        this.hoverZone = zone;
+        if (!this.hoverTimer)
+            this.hoverTimer = window.setTimeout(() => {
+                const hoverZone = this.hoverZone;
+                this.hoverTimer = 0;
+                this.hoverZone = null;
+                if (hoverZone)
+                    this.show(hoverZone);
+            }, Game.SCORE_HIGHLIGHT_HOVER_DELAY);
     }
-    //into another zone: its pointerenter switches (this one comes first), so nothing clears in between
+    //into another zone: its pointerenter switches, or takes over the wait (this one comes first), so nothing clears in between.
+    //Anywhere else: the highlight goes at once, and a wait is cancelled
     onPointerLeave(event) {
         if (event.pointerType === 'touch' || this.getZoneAt(event.relatedTarget))
             return;
         this.clear();
+    }
+    cancelHover() {
+        window.clearTimeout(this.hoverTimer);
+        this.hoverTimer = 0;
+        this.hoverZone = null;
     }
     onDocumentPointerDown(event) {
         this.swallowBoardClick = false;
@@ -3839,6 +3876,7 @@ Game.LOG_JUMP_HOVER_DELAY = 120;
 Game.LOG_JUMP_HOVER_COUNT = 2;
 Game.LOG_JUMP_TAP_COUNT = 2;
 Game.LOG_CLOSE_MAX_WAIT = 800;
+Game.SCORE_HIGHLIGHT_HOVER_DELAY = 200; //[BGA] ms a mouse or pen rests on the top edge's zones before the scoring highlight starts (ScoreHighlightHandler): a pointer passing over shows nothing
 Game.SCORE_HIGHLIGHT_HOP_COUNT = 1; //[BGA] the scoring highlight's towers hop this many times as it starts (BoardHandler.hopScoringTowers, the log rows' hop)
 Game.TOWER_JUMP_SAFETY_PER_JUMP = 400; //ms per jump, well over $tower-jump-duration, before a jump's class goes anyway
 Game.TOWER_JUMP_SAFETY_MARGIN = 500;

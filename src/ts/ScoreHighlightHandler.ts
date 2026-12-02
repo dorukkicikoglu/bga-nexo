@@ -28,7 +28,8 @@ type ScoreHighlightZone = {
  * html.nexo-saved-board-view: the board, the status bar's icons and the scoreboard as if nothing were drafted) and comes back
  * exactly as it was when it clears; "Confirm anyway?" closes. The highlighted towers hop once as it starts and on every switch to
  * another zone (the log rows' hop, BoardHandler.hopScoringTowers; none with reduced motion), stopped at once if it clears mid-hop.
- * A mouse or a pen (pointerType not 'touch') shows a zone as it enters it (pointerenter) and switches as it moves into another:
+ * A mouse or a pen (pointerType not 'touch') shows a zone once it has rested Game.SCORE_HIGHLIGHT_HOVER_DELAY on the zones (a pointer
+ * just passing over shows nothing; onPointerEnter) and, once shown, switches at once as it moves into another:
  * leaving a zone for another (pointerleave's relatedTarget) clears nothing, so the saved view never flickers; leaving for
  * anywhere else clears it, so a click on the board always finds the draft back.
  * A touch never hovers. A tap on a zone, of any length (a touch pointerdown then pointerup within TAP_MOVE_TOLERANCE, not a click,
@@ -53,6 +54,8 @@ export class ScoreHighlightHandler {
     private highlightOff: boolean = false; //the game is over (disable)
     private tapStart: { zone: ScoreHighlightZone; pointerId: number; x: number; y: number; } | null = null; //a touch on a zone, until it lifts
     private swallowBoardClick: boolean = false; //a touch on the board's column cleared the highlight: its click does nothing else
+    private hoverTimer: number = 0; //a mouse or pen's wait before the highlight starts (Game.SCORE_HIGHLIGHT_HOVER_DELAY), 0 when none
+    private hoverZone: ScoreHighlightZone | null = null; //the zone the pointer is in while it waits: the one shown when the wait ends
 
     constructor(private game: Game) {
         this.zones = this.getZones();
@@ -99,8 +102,10 @@ export class ScoreHighlightHandler {
         this.highlightOff = true;
     }
 
-    //the highlight and the touch tooltip, both gone
+    //the highlight and the touch tooltip, both gone, and a hover still waiting to start it: every way it ends (leaving the zones, the
+    //turn changing, towers starting to fly, the game's end) goes through here
     public clear(): void {
+        this.cancelHover();
         this.shown = null;
         this.dimTopBarSides(null);
         this.tooltipZone = null;
@@ -108,17 +113,39 @@ export class ScoreHighlightHandler {
         this.game.boardHandler?.clearScoringTowers();
     }
 
+    //[BGA] a mouse or pen: with a highlight showing, a switch at once; with none, it starts only after resting
+    //Game.SCORE_HIGHLIGHT_HOVER_DELAY on the zones, on the zone the pointer is in by then (moving to another one meanwhile keeps the
+    //wait running), so a pointer just passing over shows nothing
     private onPointerEnter(event: PointerEvent, zone: ScoreHighlightZone): void {
         if(event.pointerType === 'touch')
             return;
-        this.show(zone);
+        if(this.shown){
+            this.show(zone);
+            return;
+        }
+        this.hoverZone = zone;
+        if(!this.hoverTimer)
+            this.hoverTimer = window.setTimeout(() => {
+                const hoverZone = this.hoverZone;
+                this.hoverTimer = 0;
+                this.hoverZone = null;
+                if(hoverZone)
+                    this.show(hoverZone);
+            }, Game.SCORE_HIGHLIGHT_HOVER_DELAY);
     }
 
-    //into another zone: its pointerenter switches (this one comes first), so nothing clears in between
+    //into another zone: its pointerenter switches, or takes over the wait (this one comes first), so nothing clears in between.
+    //Anywhere else: the highlight goes at once, and a wait is cancelled
     private onPointerLeave(event: PointerEvent): void {
         if(event.pointerType === 'touch' || this.getZoneAt(event.relatedTarget))
             return;
         this.clear();
+    }
+
+    private cancelHover(): void {
+        window.clearTimeout(this.hoverTimer);
+        this.hoverTimer = 0;
+        this.hoverZone = null;
     }
 
     private onDocumentPointerDown(event: PointerEvent): void {
