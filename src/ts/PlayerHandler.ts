@@ -20,7 +20,7 @@ export class PlayerHandler{
 
     private sideElement: HTMLDivElement; //this player's side on the board's top edge: avatar, reserve stacks, PASSED stamp
     private reserveStacksElement: HTMLDivElement;
-    private reserveCountTextElement: HTMLSpanElement; //[BGA] the "25 Discs" label under the stacks (Game.scss: mobile only)
+    private reserveCountTextElement: HTMLSpanElement; //[BGA] the "25 Discs" label under the stacks (Game.scss)
     private scoreValueElement: HTMLSpanElement; //[BGA] this player's number in the scoreboard at the board's top centre
     private scorePreviewElement: HTMLSpanElement; //[BGA] its "would be" score while the active player drafts, on its outer side
     private score: number;
@@ -149,7 +149,7 @@ export class PlayerHandler{
         return addedDiscs;
     }
 
-    //the reserve's count, wherever it shows: the tooltip and, on mobile, the label under the stacks. Both read this.reserve, set
+    //the reserve's count, wherever it shows: the tooltip and the label under the stacks. Both read this.reserve, set
     //by setReserve(), takeDiscs() and addDiscs(), so they change together with the stacks
     private updateReserveCount(): void {
         this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
@@ -158,7 +158,7 @@ export class PlayerHandler{
         this.updateFilledStacks();
     }
 
-    //[BGA] how many stacks show at least one disc, as --filled-stacks on the side: the mobile count label's line spans them (Game.scss).
+    //[BGA] how many stacks show at least one disc, as --filled-stacks on the side: the count label's line spans them (Game.scss).
     //Counted on the stacks as they show, not on this.reserve: a disc on its way back (addDiscs, hidden) counts only once it has
     //landed (Game.animateTowerSlideAway calls this then), and a taken disc (takeDiscs) is already gone. Filled from the avatar, so
     //they are always the first ones

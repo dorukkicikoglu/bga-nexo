@@ -152,7 +152,7 @@ export class TooltipHandler{
         });
     }
 
-    //its top on the side's bottom edge (or the reserve count label's, mobile only, which reaches a little below it), its arrow over
+    //its top on the side's bottom edge (or the reserve count label's, when it reaches a little below it), its arrow over
     //the reserve's centre, shifted sideways only to stay inside the board's width
     private placeTouchTooltip(): void {
         const element = this.touchTooltip?.element;
@@ -174,7 +174,7 @@ export class TooltipHandler{
         const left = Math.min(maxLeft, Math.max(minLeft, anchorX - width / 2));
         element.style.left = `${left}px`;
         const countLabel = side.querySelector('.reserve-count-label');
-        const countLabelBottom = countLabel ? Game.getScreenRect(countLabel).bottom : 0; //0 when hidden (desktop)
+        const countLabelBottom = countLabel ? Game.getScreenRect(countLabel).bottom : 0;
         element.style.top = `${Math.max(sideRect.bottom, countLabelBottom)}px`;
 
         const connector = element.querySelector('.dijitTooltipConnector') as HTMLElement;

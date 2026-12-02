@@ -402,43 +402,37 @@ $top-bar-avatar-outside-x: 0.225; //share of the avatar's width outside the boar
 $top-bar-avatar-outside-y: 0.05; //share of its height above the board's top edge (a few px: about 3px on a desktop board)
 $top-bar-stack-gap-ratio: 0.08; //between the avatar and its first stack
 $top-bar-center-gap-ratio: 0.2; //the least room between the two reserves
-$top-bar-row-drop: 0.1; //the scores, and the stacks' bottom (below), are placed from the avatar's box lowered by this share of its height (more room under the board's top edge)
-$top-bar-stack-cell-ratio: 0.26; //a reserve stack's --cell-size before $top-bar-stack-scale (about 0.29 spot tall): where the stacks' bottom edge is anchored
-//[BGA] the stacks' size over $top-bar-stack-cell-ratio (2026-11-27: 5% larger, about 0.31 spot tall; 25%, then 20%, were too big). They grow up and away from the
-//avatar: their bottom edge stays where a centred stack of the base size ends, their inner end where it was (the gap to the avatar
-//unchanged). Narrower boards still shrink them to what fits in half the bar (container query)
+$top-bar-row-drop: 0.1; //the scores are placed from the avatar's box lowered by this share of its height (more room under the board's top edge)
+$top-bar-stack-cell-ratio: 0.26; //a reserve stack's --cell-size before $top-bar-stack-scale (about 0.29 spot tall)
+//[BGA] the stacks' size over $top-bar-stack-cell-ratio (2026-11-27: 5% larger, about 0.31 spot tall; 25%, then 20%, were too big). They grow away
+//from the avatar, their inner end where it was (the gap to the avatar unchanged), and stay centred with their count label on the
+//avatar (below). Narrower boards still shrink them to what fits in half the bar (container query)
 $top-bar-stack-scale: 1.05;
 //[BGA] BGA's mobile layout (.mobile_version) only: the stacks (discs and empty slots) and the gap between two stacks this much
-//larger again (2026-11-30), grown up and away from the avatar like $top-bar-stack-scale
+//larger again (2026-11-30), grown away from the avatar like $top-bar-stack-scale
 $top-bar-stack-mobile-scale: 1.2;
 //the band over the grid: as tall as the avatar's part inside the board, which is taller than the stacks
 $board-top-band-ratio: $top-bar-avatar-ratio * (1 - $top-bar-avatar-outside-y) + 0.015;
 $top-bar-passed-stamp-font-ratio: 0.11; //the PASSED stamp's font size (11px on a 100px spot)
-//[BGA] the reserve's count under the stacks, "--- 25 Discs ---", as wide as the stacks, in the player's color ($top-bar-score-colors),
-//lines from ::before / ::after: only where the stacks are small on screen, so the text helps. BGA's mobile layout (.mobile_version,
-//a phone held upright), and any window in landscape no taller than $reserve-count-landscape-max-height (a phone held sideways,
-//where BGA may use its desktop layout); hidden on desktop and tablets
-$reserve-count-font-ratio: 0.18; //its font size, in spots (about 10px on screen on a 375px phone; 0.15 until 2026-11-30)
+//[BGA] the reserve's count under the stacks, "- 25 Discs ---", in the player's color ($top-bar-score-colors), its long line as wide
+//as the stacks holding a disc. Every layout and window size (2026-12-02; until then BGA's mobile layout and short landscape windows only)
+$reserve-count-font-ratio: 0.18; //its font size, in spots (about 10px on screen on a 375px phone, 18px on a 100px desktop spot; 0.15 until 2026-11-30)
 //between the stacks' bottom edge and the label, a share of a reserve stack's --cell-size (--top-bar-stack-cell), so it follows the stacks:
 //about 3px on screen on a 375px phone (a stack about 18.6px wide there; 2.5px on a 320px phone, 3.4px on a 430px one)
 $reserve-count-top-gap-stack-ratio: 0.16;
-//[BGA] mobile: nudges the stacks and the label, as one group, this share of --top-bar-stack-cell below the avatar's centre, to clear
-//the board's top edge: about 4px on screen on a 375px phone (3.4px on a 320px phone, 4.5px on a 430px one)
-$reserve-group-mobile-offset-stack-ratio: 0.21;
+//[BGA] nudges the stacks and the label, as one group, this share of --top-bar-stack-cell below the avatar's centre, to clear
+//the board's top edge: about 4px on screen on a 375px phone (3.4px on a 320px phone, 4.5px on a 430px one), 5.7px on a 100px desktop spot
+$reserve-group-offset-stack-ratio: 0.21;
 $reserve-count-line-width: 2px; //the lines' thickness, in the game area's px (about 1 screen px through BGA's phone scaling)
 $reserve-count-line-gap: 0.4em; //between the text and its line
-//[BGA] mobile: the line's shortest length, a share of --top-bar-stack-cell (about 7px on screen on a 375px phone, 6px on a 320px
+//[BGA] the line's shortest length, a share of --top-bar-stack-cell (about 7px on screen on a 375px phone, 6px on a 320px
 //one, 8px on a 430px one): with less room than this beside the text, no line at all, never a stub
 $reserve-count-line-min-stack-ratio: 0.38;
 $reserve-count-line-duration: 0.2s; //the line growing or shrinking as stacks fill or empty (none with reduced motion)
-//[BGA] mobile: the short fixed line on the avatar's side of the text, a share of --top-bar-stack-cell (about 9px on screen on a
+//[BGA] the short fixed line on the avatar's side of the text, a share of --top-bar-stack-cell (about 9px on screen on a
 //375px phone, 7.6px on a 320px one, 10.4px on a 430px one; 0.24 until 2026-11-30); it never grows, and shows only with room for it,
 //the text and the long line's minimum (decided by the label's flex wrap from this same width, no script)
 $reserve-count-short-line-stack-ratio: 0.48;
-//[BGA] the tallest landscape window that shows the count (2026-12-01): phones held sideways are 320 to about 480px tall (an iPhone
-//SE 375, an iPhone 13 390, a Pro Max 430, large Androids up to about 480), tablets 744px or more (an iPad mini). The board there
-//fits the height, so its stacks are about 11 to 13px wide on screen, smaller than a phone held upright's (about 19px)
-$reserve-count-landscape-max-height: 500px;
 //the active player's avatar (Game.setActivePlayer): a soft outer glow, no ring, in the player's own color (--player-color, set inline
 //from gamedatas by PlayerHandler), breathing slowly between its low and high values (none with reduced motion)
 $top-bar-active-glow-duration: 0.3s; //fading in and out as the turn passes
@@ -1227,19 +1221,15 @@ html.nexo-saved-board-view{
     --reserve-stack-gap: #{$reserve-stack-gap};
     --top-bar-stack-cell: min(calc(var(--top-bar-cell) * #{$top-bar-stack-cell-ratio} * var(--top-bar-stack-scale)), calc((50cqw - var(--top-bar-cell) * #{$top-bar-center-gap-ratio * 0.5 + $top-bar-avatar-ratio * (1 - $top-bar-avatar-outside-x) + $top-bar-stack-gap-ratio} - 4 * var(--reserve-stack-gap)) / 5));
     --top-bar-row-top: calc(var(--top-bar-avatar) * #{$top-bar-row-drop - $top-bar-avatar-outside-y}); //the scores' row: the avatar's box, lowered
-    //the stacks' bottom edge, from the bar's top: where a stack of the base size centred on that row ends (the same formula as
-    //--top-bar-stack-cell without $top-bar-stack-scale), so the bigger stacks grow upwards only
-    --top-bar-stacks-bottom: calc(var(--top-bar-row-top) + var(--top-bar-avatar) / 2 + min(calc(var(--top-bar-cell) * #{$top-bar-stack-cell-ratio}), calc((50cqw - var(--top-bar-cell) * #{$top-bar-center-gap-ratio * 0.5 + $top-bar-avatar-ratio * (1 - $top-bar-avatar-outside-x) + $top-bar-stack-gap-ratio} - #{4 * $reserve-stack-gap}) / 5)) * #{0.5 * $reserve-stack-height-ratio});
     --top-bar-reserve-end: calc(var(--top-bar-avatar) * #{1 - $top-bar-avatar-outside-x} + var(--top-bar-cell) * #{$top-bar-stack-gap-ratio} + var(--top-bar-stack-cell) * 5 + 4 * var(--reserve-stack-gap));
     //[BGA] without container query units: the spot terms alone, the same sizes (the 50cqw terms are the smaller ones only below
     //about 5px a spot, and a spot is at least MIN_BOARD_CELL_SIZE)
     @include without-container-units(){
         --top-bar-stack-cell: calc(var(--top-bar-cell) * #{$top-bar-stack-cell-ratio} * var(--top-bar-stack-scale));
-        --top-bar-stacks-bottom: calc(var(--top-bar-row-top) + var(--top-bar-avatar) / 2 + calc(var(--top-bar-cell) * #{$top-bar-stack-cell-ratio}) * #{0.5 * $reserve-stack-height-ratio});
     }
 }
-//[BGA] BGA's mobile layout: the stacks and the gap between them $top-bar-stack-mobile-scale larger. --top-bar-stacks-bottom keeps
-//the base size, so they grow upwards from the same bottom edge, the gap to the avatar unchanged
+//[BGA] BGA's mobile layout: the stacks and the gap between them $top-bar-stack-mobile-scale larger, still centred with their count
+//label on the avatar, the gap to the avatar unchanged
 .mobile_version #nexo-top-bar{ --top-bar-stack-scale: #{$top-bar-stack-scale * $top-bar-stack-mobile-scale}; --reserve-stack-gap: #{$reserve-stack-gap * $top-bar-stack-mobile-scale}; }
 //[BGA] the scoreboard (PlayerHandler.createScore, setScore): between the reserves, on the stacks' row (the avatar's box, lowered).
 //A flex row centred across (align-items: center): the two numbers share the width equally (flex: 1 1 0) with the line between
@@ -1315,9 +1305,13 @@ html.nexo-saved-board-view{
             animation: top-bar-active-glow $top-bar-active-glow-pulse-duration ease-in-out infinite alternate;
         }
     }
-    //the stacks, beside the avatar's inside part, their bottom edge on --top-bar-stacks-bottom (the row is exactly the stacks' box,
-    //so the PASSED stamp centres on them); bigger stacks grow upwards
-    .player-board-reserve-row{ position: absolute; top: calc(var(--top-bar-stacks-bottom) - var(--top-bar-stack-cell) * #{$reserve-stack-height-ratio}); height: calc(var(--top-bar-stack-cell) * #{$reserve-stack-height-ratio});
+    //the stacks, beside the avatar's inside part. The stacks, the gap and the count label under them (.reserve-count-label, below)
+    //are one group centred on the avatar's centre (its box is the side's top minus $top-bar-avatar-outside-y of its height, so its
+    //centre is (0.5 - that share) of its height down; not --top-bar-row-top, which is lowered by $top-bar-row-drop), then nudged
+    //down by $reserve-group-offset-stack-ratio, clear of the board's top edge. The row is exactly the stacks' box, so the PASSED
+    //stamp centres on the stacks only; the scoreboard keeps its own row
+    .player-board-reserve-row{ position: absolute; height: calc(var(--top-bar-stack-cell) * #{$reserve-stack-height-ratio});
+        top: calc(var(--top-bar-avatar) * #{0.5 - $top-bar-avatar-outside-y} - (var(--top-bar-stack-cell) * #{$reserve-stack-height-ratio} + var(--reserve-count-gap) + var(--reserve-count-line-height)) / 2 + var(--top-bar-stack-cell) * #{$reserve-group-offset-stack-ratio});
         display: flex; align-items: flex-end; pointer-events: auto;
         --reserve-inset: calc(var(--top-bar-avatar) * #{1 - $top-bar-avatar-outside-x} + var(--top-bar-cell) * #{$top-bar-stack-gap-ratio}); }
     &[data-side="left"] .player-board-reserve-row{ left: var(--reserve-inset); }
@@ -1338,7 +1332,7 @@ html.nexo-saved-board-view{
     .passed-stamp{ @include passed-stamp-look(calc(var(--top-bar-cell) * #{$top-bar-passed-stamp-font-ratio})); position: absolute; left: 50%; top: 50%; translate: -50% -50%; rotate: -6deg;
         opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0.3s; }
     &[data-passed="true"] .passed-stamp{ opacity: 1; visibility: visible; }
-    //[BGA] the reserve's count under the stacks (PlayerHandler.updateReserveCount), mobile only: out of the flow, a short fixed line
+    //[BGA] the reserve's count under the stacks (PlayerHandler.updateReserveCount), every layout: out of the flow, a short fixed line
     //(the label's ::after) at the avatar end, the text, then a long line (.reserve-count-main::after) towards the centre. The label is
     //exactly as wide as the stacks holding a disc (--filled-stacks, set by PlayerHandler.updateFilledStacks: a stack with one disc
     //counts whole), so the long line ends at the last one's outer edge; its width transitions. The text never wraps and may be
@@ -1351,13 +1345,15 @@ html.nexo-saved-board-view{
     //    end): .reserve-count-main's flex base is its max-content (text + gap + the long line's minimum), so the short line wraps
     //    away unless short line + gap + text + gap + minimum fit; then .reserve-count-main fills the label (flex: 1), the text at
     //    its outer edge.
-    //Its gap under the stacks and its line's height (line-height 1: its font size) are custom properties, so the mobile row
-    //(below) can centre the stacks and the label together on the avatar
+    //Its gap under the stacks and its line's height (line-height 1: its font size) are custom properties, so the row (above)
+    //centres the stacks and the label together on the avatar
     --reserve-count-gap: calc(var(--top-bar-stack-cell) * #{$reserve-count-top-gap-stack-ratio});
     --reserve-count-line-height: calc(var(--top-bar-cell) * #{$reserve-count-font-ratio});
-    .reserve-count-label, .reserve-count-main{ height: var(--reserve-count-line-height); flex-wrap: wrap; align-content: flex-start; align-items: center; column-gap: $reserve-count-line-gap; row-gap: 0px;
+    //row-gap: a wrapped line sits a whole line below the clip, never right at its edge (on a fractional pixel the clip's rounded
+    //edge let a sliver of it show under the text, 2026-12-02)
+    .reserve-count-label, .reserve-count-main{ height: var(--reserve-count-line-height); flex-wrap: wrap; align-content: flex-start; align-items: center; column-gap: $reserve-count-line-gap; row-gap: var(--reserve-count-line-height);
         &::after{ content: ""; height: $reserve-count-line-width; border-radius: $reserve-count-line-width; background-color: currentColor; } }
-    .reserve-count-label{ display: none; position: absolute; top: calc(100% + var(--reserve-count-gap));
+    .reserve-count-label{ display: flex; position: absolute; top: calc(100% + var(--reserve-count-gap));
         width: max(0px, calc(var(--filled-stacks, 0) * var(--top-bar-stack-cell) + (var(--filled-stacks, 0) - 1) * var(--reserve-stack-gap)));
         pointer-events: none;
         clip-path: inset(0px -100vw); //cuts off the wrapped lines below, never the text overflowing sideways
@@ -1377,18 +1373,6 @@ html.nexo-saved-board-view{
         &[data-disc-color="#{$name}"] .reserve-count-label{ color: $color; }
     }
 }
-//[BGA] wherever the count shows (BGA's mobile layout, a short landscape window): the label, and the stacks, the gap and the label,
-//one group, centred on the avatar's centre (its box is the side's top minus $top-bar-avatar-outside-y of its height, so its centre
-//is (0.5 - that share) of its height down; not --top-bar-row-top, which is lowered by $top-bar-row-drop). The row stays exactly
-//the stacks' box, so the PASSED stamp still centres on the stacks only; the scoreboard keeps its own row. Then nudged down by
-//$reserve-group-mobile-offset-stack-ratio, clear of the board's top edge
-@mixin reserve-count-shown(){
-    .player-board-reserve-row{ top: calc(var(--top-bar-avatar) * #{0.5 - $top-bar-avatar-outside-y} - (var(--top-bar-stack-cell) * #{$reserve-stack-height-ratio} + var(--reserve-count-gap) + var(--reserve-count-line-height)) / 2 + var(--top-bar-stack-cell) * #{$reserve-group-mobile-offset-stack-ratio}); }
-    .reserve-count-label{ display: flex; }
-}
-.mobile_version .top-bar-player{ @include reserve-count-shown(); }
-//[BGA] a phone held sideways, whatever BGA's layout (its desktop one too: the stacks are smallest there, the board fitting the height)
-@media (orientation: landscape) and (max-height: $reserve-count-landscape-max-height){ .top-bar-player{ @include reserve-count-shown(); } }
 @media (prefers-reduced-motion: reduce){ .top-bar-player .reserve-count-label{ transition: none; } }
 
 //[BGA] a pass (PlayerHandler.animatePass): the PASSED stamp scaled up, centred on the screen with the player's name above
