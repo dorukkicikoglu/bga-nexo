@@ -50,11 +50,15 @@ export class Game {
     public static readonly TOWER_MESSAGE_HOLD = 1800;
     public static readonly TOWER_MESSAGE_FADE_OUT = 250;
     public static readonly TOWER_MESSAGE_EDGE_MARGIN = 6; //screen px kept between the bubble and the board's edges
-    //[BGA] press and hold on the board's undo button takes the whole draft back (UndoHoldHandler; the grow, fill and drain are
-    //Game.scss: $undo-hold-*). Released within the tap window: a tap (undo the active tower); later but before the hold's end:
-    //nothing undone. The button grows and fills from the tap window's end, the fill reaching the top at UNDO_HOLD_DURATION
+    //[BGA] press and hold on the board's undo button takes the whole draft back (UndoHoldHandler; the look, the grow's timing and
+    //its origin are Game.scss: $undo-hold-*). Released within the tap window: a tap (undo the active tower); later but before the
+    //hold's end: nothing undone. The button grows and fills from the tap window's end, the fill reaching the top at UNDO_HOLD_DURATION
     public static readonly UNDO_HOLD_DURATION = 700;
     public static readonly UNDO_HOLD_TAP_WINDOW = 250;
+    public static readonly UNDO_HOLD_SCALE = 1.6; //how much the held button grows under a mouse or pen (1.3 until 2026-12-02)
+    public static readonly UNDO_HOLD_TOUCH_SCALE = 2.6; //under a finger, from its bottom centre, so most of it and its fill show above the thumb (1.6 until 2026-12-02)
+    public static readonly UNDO_HOLD_VIEWPORT_MARGIN = 6; //screen px the grown button keeps from the window's edges (nudged sideways, or down from the top)
+    public static readonly UNDO_HOLD_DRAIN_DURATION = 150; //ms of a cancelled hold's drain and shrink back, before the button's copy goes
     public static readonly UNDO_HOLD_PULSE_DURATION = 160; //the pulse once full, before the draft goes (none with animations off or reduced motion)
     public static readonly UNDO_HOLD_VIBRATION = 30; //ms of navigator.vibrate once full, where available
     public static readonly UNDO_HOLD_CLICK_SWALLOW_WINDOW = 500; //ms after a completed hold's release during which its click is swallowed

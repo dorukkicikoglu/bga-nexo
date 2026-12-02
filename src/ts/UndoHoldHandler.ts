@@ -14,19 +14,26 @@ import { Game } from "./Game";
 /**
  * [BGA] Press and hold on the board's undo button (BoardHandler.renderPendingControls) takes the whole draft back. Pointer
  * events only, so mouse, pen and touch share one path. Released within Game.UNDO_HOLD_TAP_WINDOW: a tap, the button's own
- * click undoes the active tower as before (isTap). Held longer: the button grows and fills bottom to top (.undo-holding,
- * Game.scss), the fill reaching the top at Game.UNDO_HOLD_DURATION, when the hold completes without waiting for the release:
- * a vibration, one pulse (.undo-hold-pulse, none with animations off or reduced motion), then onHold (PlaceTowers.undoAllClicked),
- * and the click that follows the release is swallowed. Let go before that, slide off the button, or a pointercancel: nothing is
- * undone, the fill drains and the button shrinks back (CSS transitions, so it reverses from wherever it was). Sliding off is
- * pointerleave or, where the touch stays captured on the button, a pointermove outside its box. One undo button
- * at a time: attach() takes the new one each time the board rebuilds its controls, and drops any press on the old one
+ * click undoes the active tower as before (isTap). Held longer: a copy of the button (the ghost, .undo-hold-overlay, fixed in
+ * <body>: outside the board's overflow: hidden and BGA's mobile zoom, so never clipped) takes its place, the button itself
+ * hidden under it (.undo-hold-source, still taking the pointer). The copy grows from its bottom centre (Game.UNDO_HOLD_SCALE,
+ * UNDO_HOLD_TOUCH_SCALE under a finger), so most of it sits above the thumb, nudged to stay inside the window, and fills bottom
+ * to top (.undo-holding, Game.scss), the fill reaching the top at Game.UNDO_HOLD_DURATION, when the hold completes without
+ * waiting for the release: a vibration, one pulse (.undo-hold-pulse, none with animations off or reduced motion), then onHold
+ * (PlaceTowers.undoAllClicked), and the click that follows the release is swallowed. Let go before that, slide off the button,
+ * or a pointercancel: nothing is undone, the fill drains and the copy shrinks back onto the button (CSS transitions, so it
+ * reverses from wherever it was), then goes. Sliding off is a pointermove outside both the button and its grown copy (the
+ * button's pointerleave too, before the copy shows); release and cancel are listened for on the window, since the finger may
+ * be over the copy, not the button. One undo button at a time: attach() takes the new one each time the board rebuilds its
+ * controls, and drops any press (and copy) on the old one
  */
 export class UndoHoldHandler {
     private button: HTMLButtonElement | null = null;
     private onHold: (() => void) | null = null;
     private listeners: AbortController | null = null;
-    private press: { pointerID: number; timers: number[]; completing: boolean; moves: AbortController; } | null = null;
+    private press: { pointerID: number; scale: number; timers: number[]; completing: boolean; listeners: AbortController; } | null = null;
+    private ghost: { overlay: HTMLElement; copy: HTMLElement; source: HTMLElement; scale: number; drainTimer: number | null; } | null = null;
+    private repositionFrame: number | null = null;
     private suppressClick: boolean = false; //the press was a cancelled or completed hold: its click is not a tap
     private clickSwallow: AbortController | null = null; //after a completed hold, until the click that follows the release
 
@@ -39,23 +46,27 @@ export class UndoHoldHandler {
         this.button = button;
         this.onHold = onHold;
         this.suppressClick = false;
+        //inline, so the copy (cloneNode) carries them too
         button.style.setProperty('--undo-hold-fill-duration', `${Game.UNDO_HOLD_DURATION - Game.UNDO_HOLD_TAP_WINDOW}ms`);
         button.style.setProperty('--undo-hold-pulse-duration', `${Game.UNDO_HOLD_PULSE_DURATION}ms`);
+        button.style.setProperty('--undo-hold-drain-duration', `${Game.UNDO_HOLD_DRAIN_DURATION}ms`);
 
         this.listeners = new AbortController();
         const signal = this.listeners.signal;
         button.addEventListener('pointerdown', (event: PointerEvent) => this.onPointerDown(event), { signal });
-        button.addEventListener('pointerup', (event: PointerEvent) => this.onPointerUp(event), { signal });
-        button.addEventListener('pointercancel', (event: PointerEvent) => this.cancel(event.pointerId), { signal });
-        button.addEventListener('pointerleave', (event: PointerEvent) => this.cancel(event.pointerId), { signal });
+        button.addEventListener('pointerleave', (event: PointerEvent) => { //once the copy shows, the pointer may leave the button and stay on the copy
+            if(!this.ghost)
+                this.cancel(event.pointerId);
+        }, { signal });
         button.addEventListener('contextmenu', (event: MouseEvent) => event.preventDefault(), { signal }); //a long press opens no menu
         button.addEventListener('keydown', () => { this.suppressClick = false; }, { signal }); //Enter or Space is always a tap
     }
 
-    //the board rebuilt its controls (or the draft ended): any press on the old button ends with nothing undone. A completed
-    //hold's click swallow stays: its own undo is what rebuilt them
+    //the board rebuilt its controls (or the draft ended): any press on the old button ends with nothing undone, its copy gone at
+    //once. A completed hold's click swallow stays: its own undo is what rebuilt them
     public detach(): void {
         this.clearPress();
+        this.removeGhost();
         this.listeners?.abort();
         this.listeners = null;
         this.button = null;
@@ -73,28 +84,30 @@ export class UndoHoldHandler {
         const button = this.button;
         if(!button || this.press || button.disabled || (event.pointerType === 'mouse' && event.button !== 0))
             return;
+        this.removeGhost(); //a cancelled hold's copy still draining
         this.suppressClick = false;
         //touch captures the pointer on the button implicitly: released, so a finger sliding off fires pointerleave. Not every
-        //browser lets go of it, so a move off the button (its box as drawn, grown included) cancels too
+        //browser lets go of it, so a move off the button (and off its grown copy) cancels too
         if(button.hasPointerCapture(event.pointerId))
             button.releasePointerCapture(event.pointerId);
-        const moves = new AbortController();
+        const listeners = new AbortController();
+        const signal = listeners.signal;
         const pointerID = event.pointerId;
         window.addEventListener('pointermove', (moveEvent: PointerEvent) => {
-            if(moveEvent.pointerId !== pointerID)
-                return;
-            const rect = Game.getScreenRect(button); //pointer coordinates are screen px; the button is in BGA's zoomed game area
-            if(moveEvent.clientX < rect.left || moveEvent.clientX > rect.right || moveEvent.clientY < rect.top || moveEvent.clientY > rect.bottom)
+            if(moveEvent.pointerId === pointerID && !this.isOverButton(moveEvent))
                 this.cancel(pointerID);
-        }, { capture: true, passive: true, signal: moves.signal });
-        button.classList.remove('undo-holding', 'undo-hold-pulse');
-        button.classList.toggle('touch-hold', event.pointerType === 'touch'); //a finger: grows more, so the fill shows around it
+        }, { capture: true, passive: true, signal });
+        window.addEventListener('pointerup', (upEvent: PointerEvent) => this.onPointerUp(upEvent), { capture: true, signal });
+        window.addEventListener('pointercancel', (cancelEvent: PointerEvent) => this.cancel(cancelEvent.pointerId), { capture: true, signal });
+
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         this.press = {
             pointerID: pointerID,
+            scale: reducedMotion ? 1 : (event.pointerType === 'touch' ? Game.UNDO_HOLD_TOUCH_SCALE : Game.UNDO_HOLD_SCALE),
             completing: false,
-            moves: moves,
+            listeners: listeners,
             timers: [
-                window.setTimeout(() => button.classList.add('undo-holding'), Game.UNDO_HOLD_TAP_WINDOW),
+                window.setTimeout(() => this.showGhost(), Game.UNDO_HOLD_TAP_WINDOW),
                 window.setTimeout(() => this.completeHold(), Game.UNDO_HOLD_DURATION),
             ],
         };
@@ -104,24 +117,120 @@ export class UndoHoldHandler {
     private onPointerUp(event: PointerEvent): void {
         if(!this.press || this.press.pointerID !== event.pointerId || this.press.completing)
             return;
-        if(this.button?.classList.contains('undo-holding'))
+        if(this.ghost)
             this.cancel(event.pointerId);
         else this.clearPress();
     }
 
-    //nothing undone: the fill drains and the button shrinks back (Game.scss transitions), and its click, if any, is not a tap
+    //nothing undone: the fill drains and the copy shrinks back (Game.scss transitions), and the press's click, if any, is not a tap
     private cancel(pointerID: number): void {
         if(!this.press || this.press.pointerID !== pointerID || this.press.completing)
             return;
         this.clearPress();
         this.suppressClick = true;
-        this.button?.classList.remove('undo-holding');
+        this.releaseGhost();
     }
 
     private clearPress(): void {
         this.press?.timers.forEach(timer => window.clearTimeout(timer));
-        this.press?.moves.abort();
+        this.press?.listeners.abort();
         this.press = null;
+        if(this.repositionFrame !== null){
+            cancelAnimationFrame(this.repositionFrame);
+            this.repositionFrame = null;
+        }
+    }
+
+    //the pointer (screen px) is on the button or on its copy as drawn, grown and nudged included
+    private isOverButton(event: PointerEvent): boolean {
+        const boxes = [this.button, this.ghost?.copy].filter((element): element is HTMLElement => !!element).map(element => Game.getScreenRect(element));
+        return boxes.some(rect => event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom);
+    }
+
+    //the tap window is over: the copy takes the button's place, then grows and fills (.undo-holding)
+    private showGhost(): void {
+        const button = this.button;
+        if(!this.press || !button)
+            return;
+        const overlay = document.createElement('div');
+        overlay.className = 'undo-hold-overlay';
+        const copy = button.cloneNode(true) as HTMLElement; //its inline timings come along; no listener does
+        copy.removeAttribute('title');
+        copy.removeAttribute('aria-label');
+        copy.setAttribute('aria-hidden', 'true');
+        copy.tabIndex = -1;
+        copy.addEventListener('contextmenu', (event: MouseEvent) => event.preventDefault());
+        overlay.appendChild(copy);
+        document.body.appendChild(overlay);
+        this.ghost = { overlay: overlay, copy: copy, source: button, scale: this.press.scale, drainTimer: null };
+        this.placeGhost();
+        button.classList.add('undo-hold-source');
+        copy.getBoundingClientRect(); //the transitions start from the button's own look
+        copy.classList.add('undo-holding');
+
+        //the copy is fixed: placed again if the page or a scrolling ancestor moves the button meanwhile, once per frame
+        const reposition = () => {
+            if(this.repositionFrame === null)
+                this.repositionFrame = requestAnimationFrame(() => {
+                    this.repositionFrame = null;
+                    this.placeGhost();
+                });
+        };
+        window.addEventListener('scroll', reposition, { capture: true, passive: true, signal: this.press.listeners.signal });
+        window.addEventListener('resize', reposition, { signal: this.press.listeners.signal });
+    }
+
+    //the copy exactly over the button, in screen px (divided by the copy's own zoom, 1 unless BGA zooms <body>), and the shift
+    //that keeps it, grown from its bottom centre (Game.scss: $undo-hold-origin), UNDO_HOLD_VIEWPORT_MARGIN inside the window:
+    //sideways at the left and right edges, down at the top
+    private placeGhost(): void {
+        const ghost = this.ghost;
+        if(!ghost || !ghost.source.isConnected)
+            return;
+        const rect = Game.getScreenRect(ghost.source);
+        const zoom = Game.getEffectiveZoom(ghost.overlay) || 1;
+        const margin = Game.UNDO_HOLD_VIEWPORT_MARGIN;
+        const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+        const grownWidth = rect.width * ghost.scale;
+        const grownLeft = rect.left + (rect.width - grownWidth) / 2;
+        const grownRight = grownLeft + grownWidth;
+        let shiftX = 0;
+        if(grownLeft < margin)
+            shiftX = margin - grownLeft;
+        else if(grownRight > viewportWidth - margin)
+            shiftX = Math.max(margin - grownLeft, viewportWidth - margin - grownRight); //wider than the window: its left edge wins
+        const grownTop = rect.bottom - rect.height * ghost.scale;
+        const shiftY = Math.max(0, margin - grownTop);
+
+        const style = ghost.overlay.style;
+        style.left = `${rect.left / zoom}px`;
+        style.top = `${rect.top / zoom}px`;
+        style.width = `${rect.width / zoom}px`;
+        style.height = `${rect.height / zoom}px`;
+        style.setProperty('--pending-button-size', `${rect.width / zoom}px`);
+        style.setProperty('--undo-hold-scale-now', ghost.scale.toString());
+        style.setProperty('--undo-hold-shift-x', `${shiftX / zoom}px`);
+        style.setProperty('--undo-hold-shift-y', `${shiftY / zoom}px`);
+    }
+
+    //back onto the button: the copy drains and shrinks (its transitions), then goes and the button shows again
+    private releaseGhost(): void {
+        const ghost = this.ghost;
+        if(!ghost || ghost.drainTimer !== null)
+            return;
+        ghost.copy.classList.remove('undo-holding', 'undo-hold-pulse');
+        ghost.drainTimer = window.setTimeout(() => this.removeGhost(), Game.UNDO_HOLD_DRAIN_DURATION);
+    }
+
+    private removeGhost(): void {
+        const ghost = this.ghost;
+        if(!ghost)
+            return;
+        if(ghost.drainTimer !== null)
+            window.clearTimeout(ghost.drainTimer);
+        ghost.overlay.remove();
+        ghost.source.classList.remove('undo-hold-source');
+        this.ghost = null;
     }
 
     //the fill has reached the top: undo everything now, without waiting for the release
@@ -131,7 +240,7 @@ export class UndoHoldHandler {
         if(!this.press || !button || !onHold)
             return;
         this.press.completing = true;
-        this.press.moves.abort(); //full: sliding off no longer cancels
+        this.press.listeners.abort(); //full: sliding off no longer cancels, and the release does nothing more
         this.suppressClick = true;
         this.swallowNextClick(this.press.pointerID);
         try {
@@ -140,16 +249,16 @@ export class UndoHoldHandler {
 
         const finish = () => {
             this.clearPress();
-            onHold(); //PlaceTowers rebuilds the controls: this button goes with the drafted discs
+            onHold(); //PlaceTowers rebuilds the controls: this button and its copy go with the drafted discs (detach)
             if(button.isConnected) //nothing was undone (the draft could not change): back to normal
-                button.classList.remove('undo-holding', 'undo-hold-pulse');
+                this.releaseGhost();
         };
         const animate = this.game.bga.gameui.bgaAnimationsActive() && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if(!animate){
+        if(!animate || !this.ghost){
             finish();
             return;
         }
-        button.classList.add('undo-hold-pulse');
+        this.ghost.copy.classList.add('undo-hold-pulse');
         this.press.timers.push(window.setTimeout(finish, Game.UNDO_HOLD_PULSE_DURATION));
     }
 
