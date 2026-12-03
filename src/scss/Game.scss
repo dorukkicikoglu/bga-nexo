@@ -431,6 +431,8 @@ $reserve-count-top-gap-stack-ratio: 0.16;
 //[BGA] nudges the stacks and the label, as one group, this share of --top-bar-stack-cell below the avatar's centre, to clear
 //the board's top edge: about 4px on screen on a 375px phone (3.4px on a 320px phone, 4.5px on a 430px one), 5.7px on a 100px desktop spot
 $reserve-group-offset-stack-ratio: 0.21;
+//the text's weight on desktop (normal, 2026-12-03); BGA's mobile layout keeps the score's ($top-bar-score-font-weight, 500)
+$reserve-count-desktop-font-weight: normal;
 $reserve-count-line-width: 2px; //the lines' thickness, in the game area's px (about 1 screen px through BGA's phone scaling)
 $reserve-count-line-gap: 0.4em; //between the text and its line
 //[BGA] the line's shortest length, a share of --top-bar-stack-cell (about 7px on screen on a 375px phone, 6px on a 320px
@@ -1393,7 +1395,7 @@ html.nexo-saved-board-view{
         &::after{ flex: none; width: calc(var(--top-bar-stack-cell) * #{$reserve-count-short-line-stack-ratio}); } } //the short line
     .reserve-count-main{ display: flex; flex: 1 1 auto; min-width: 0px;
         &::after{ flex: 1 1 0px; min-width: calc(var(--top-bar-stack-cell) * #{$reserve-count-line-min-stack-ratio}); } //the long line
-        .reserve-count-text{ flex: none; }
+        .reserve-count-text{ flex: none; font-weight: $reserve-count-desktop-font-weight; }
         //[BGA] an empty reserve shows no "0 Discs" (PlayerHandler.updateReserveCount): hidden in place, never display: none, so
         //nothing in the top bar moves; back with the first disc
         .reserve-count-text.empty-reserve-count{ visibility: hidden; } }
@@ -1404,6 +1406,7 @@ html.nexo-saved-board-view{
         &[data-disc-color="#{$name}"] .reserve-count-label{ color: $color; }
     }
 }
+.mobile_version .top-bar-player .reserve-count-text{ font-weight: $top-bar-score-font-weight; }
 @media (prefers-reduced-motion: reduce){ .top-bar-player .reserve-count-label{ transition: none; } }
 
 //[BGA] a pass (PlayerHandler.animatePass): the PASSED stamp scaled up, centred on the screen with the player's name above

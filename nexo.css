@@ -1467,6 +1467,7 @@ html.nexo-no-container-units .top-bar-scoreboard {
 }
 .top-bar-player .reserve-count-main .reserve-count-text {
   flex: none;
+  font-weight: normal;
 }
 .top-bar-player .reserve-count-main .reserve-count-text.empty-reserve-count {
   visibility: hidden;
@@ -1486,6 +1487,10 @@ html.nexo-no-container-units .top-bar-scoreboard {
 }
 .top-bar-player[data-disc-color=black] .reserve-count-label {
   color: #1b1b1d;
+}
+
+.mobile_version .top-bar-player .reserve-count-text {
+  font-weight: 500;
 }
 
 @media (prefers-reduced-motion: reduce) {
