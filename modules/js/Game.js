@@ -606,7 +606,11 @@ class BoardHandler {
         //the column is boardSize + extra.x spots across (the avatars outside the board's sides) and boardSize + extra.y down (the
         //avatars above it and the board's top band)
         const extra = this.readColumnExtraSpans();
-        const borders = this.boardElement.offsetWidth - this.boardElement.clientWidth; //the board's own border, both sides
+        //the board's own border, both sides, from its computed style: unrounded and independent of the board's width. Never
+        //offsetWidth - clientWidth: both are rounded to whole px, so on a fractional board (BGA's mobile zoom) it came out 1 or 2
+        //depending on the spot size, which flipped the fit between two sizes on every refit (bug #260281)
+        const boardStyle = getComputedStyle(this.boardElement);
+        const borders = parseFloat(boardStyle.borderLeftWidth) + parseFloat(boardStyle.borderRightWidth);
         const maxWidth = containerWidth - borders;
         const currentCellSize = parseFloat(this.boardElement.style.getPropertyValue('--cell-size'));
         let cellSize;
@@ -673,7 +677,8 @@ class BoardHandler {
      * reserved height and the gap under it, Game.scss's --status-bar-reserved-height and --above-board-gap on the container,
      * screen px) and BOARD_VIEWPORT_MARGIN, never wider than the container; the height is the window's stable one
      * (BackgroundHandler.getStableViewportHeight), so an address bar showing or hiding never resizes the board. maxWidth and
-     * borders in the board's own px, rectZoom the container's measured zoom (only a fallback: WebKit's zoom bug, Game.getScreenRect);
+     * borders in the board's own px (borders from the board's computed style, never its rounded offsetWidth / clientWidth, which
+     * follow its size: bug #260281), rectZoom the container's measured zoom (only a fallback: WebKit's zoom bug, Game.getScreenRect);
      * extra the column's spans (readColumnExtraSpans). None of it follows the board's size, so it needs no jitter guard
      */
     computeMobileCellSize(maxWidth, extra, rectZoom, borders) {
