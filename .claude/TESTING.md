@@ -968,7 +968,7 @@ Deploy `nexo.css` (and `modules/js/Game.js`: comments only). No server change. C
 Deploy `modules/js/Game.js` and `nexo.css`. No server change.
 
 - [ ] Console: `window[0].gameui.debug_clearPassed(); window[0].gameui.debug_passAnim(2)`: the big banner flies onto player 2's stamp, as before. `window[0].gameui.debug_passAnim(2)` again: no banner; the stamp lifts, turns half a turn, flipping from its front to an identical back (never mirrored or blank) and settles exactly where it was.
-- [ ] The lift and settling are quick, the turn slower (about 1s, 1.3s in all), and you can draft and confirm while it plays.
+- [ ] The lift and settling are quick, the turn slower (about 0.6s, 0.9s in all), and you can draft and confirm while it plays.
 - [ ] Run it again mid-spin: the spin restarts; only one stamp.
 - [ ] Real passes: on your turn, `debug_setReserves(5, 0)`, confirm a turn of 1 disc: the opponent passes with the banner. Confirm another disc: their stamp spins in place.
 - [ ] F5 while their stamp shows, then confirm another disc: the stamp spins, no banner.

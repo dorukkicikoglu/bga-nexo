@@ -17,7 +17,7 @@
 //[BGA] the PASSED stamp's spin on a repeated pass (PlayerHandler.spinPassedStamp, @keyframes passed-stamp-spin): how long each
 //part takes, one after the other. Only here: the keyframes follow, and nothing in the TS depends on them
 $passed-stamp-lift-duration: 120ms; //rising off the stacks
-$passed-stamp-spin-duration: 1000ms; //the half turn
+$passed-stamp-spin-duration: 600ms; //the half turn
 $passed-stamp-settle-duration: 150ms; //coming back down, with a small overshoot
 
 //spots, the board and the page background are drawn in CSS, the discs from a sprite (img/wooden_discs.webp, see "towers"). Every

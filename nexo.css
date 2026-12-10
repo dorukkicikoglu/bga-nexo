@@ -1433,7 +1433,7 @@ html.nexo-no-container-units .top-bar-scoreboard {
 }
 .top-bar-player .player-board-reserve-row.passed-stamp-spin .passed-stamp {
   transform-style: preserve-3d;
-  animation: passed-stamp-spin 1270ms;
+  animation: passed-stamp-spin 870ms;
 }
 .top-bar-player .player-board-reserve-row.passed-stamp-spin .passed-stamp-face {
   transform: rotateY(0deg);
@@ -1532,23 +1532,23 @@ html.nexo-no-container-units .top-bar-scoreboard {
     transform: translateY(0em) rotateY(0deg);
     animation-timing-function: ease-out;
   }
-  9.4488188976% {
+  13.7931034483% {
     transform: translateY(-0.4545454545em) rotateY(0deg);
     animation-timing-function: cubic-bezier(0.3333, 0, 0.6667, 0.3333);
   }
-  35.6955380577% {
+  36.7816091954% {
     transform: translateY(-0.4545454545em) rotateY(45deg);
     animation-timing-function: linear;
   }
-  61.9422572178% {
+  59.7701149425% {
     transform: translateY(-0.4545454545em) rotateY(135deg);
     animation-timing-function: cubic-bezier(0.3333, 0.6667, 0.6667, 1);
   }
-  88.188976378% {
+  82.7586206897% {
     transform: translateY(-0.4545454545em) rotateY(180deg);
     animation-timing-function: ease-in;
   }
-  95.2755905512% {
+  93.1034482759% {
     transform: translateY(0.1363636364em) rotateY(180deg);
     animation-timing-function: ease-out;
   }
