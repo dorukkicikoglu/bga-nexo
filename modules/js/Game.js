@@ -1862,12 +1862,16 @@ class PlayerHandler {
         this.sideElement.className = 'top-bar-player';
         this.sideElement.setAttribute('data-side', side);
         this.sideElement.setAttribute('data-disc-color', this.game.getDiscColor(this.playerID));
+        const passedLabel = `<i class="fa6 fa-forward"></i>${_('Passed')}`; //on both faces of the stamp: the back only shows while it spins (spinPassedStamp)
         this.sideElement.innerHTML = `
             <img class="top-bar-avatar" alt="">
             <div class="player-board-reserve-row">
                 <div class="reserve-stacks"></div>
                 <div class="reserve-count-label"><div class="reserve-count-main"><span class="reserve-count-text"></span></div></div>
-                <div class="passed-stamp"><i class="fa6 fa-forward"></i>${_('Passed')}</div>
+                <div class="passed-stamp">
+                    <div class="passed-stamp-face">${passedLabel}</div>
+                    <div class="passed-stamp-face passed-stamp-back" aria-hidden="true">${passedLabel}</div>
+                </div>
             </div>
         `;
         document.getElementById('nexo-top-bar').appendChild(this.sideElement);
@@ -2026,7 +2030,7 @@ class PlayerHandler {
         this.passBanner = this.animatePassBanner().finally(() => { this.passBanner = null; });
         return this.passBanner;
     }
-    //[BGA] a repeated pass: the stamp lifts, spins once like a road sign on its post and settles (Game.scss), restarted from its
+    //[BGA] a repeated pass: the stamp lifts, turns half a turn like a two-sided road sign on its post and settles (Game.scss), restarted from its
     //beginning if it was still spinning. Nothing waits for it: it takes seconds (Game.scss: $passed-stamp-lift-duration and the next
     //two), and the next player's turn must not. Nothing moves with reduced motion
     spinPassedStamp() {

@@ -17,7 +17,7 @@
 //[BGA] the PASSED stamp's spin on a repeated pass (PlayerHandler.spinPassedStamp, @keyframes passed-stamp-spin): how long each
 //part takes, one after the other. Only here: the keyframes follow, and nothing in the TS depends on them
 $passed-stamp-lift-duration: 120ms; //rising off the stacks
-$passed-stamp-spin-duration: 1000ms; //the full turn
+$passed-stamp-spin-duration: 1000ms; //the half turn
 $passed-stamp-settle-duration: 150ms; //coming back down, with a small overshoot
 
 //spots, the board and the page background are drawn in CSS, the discs from a sprite (img/wooden_discs.webp, see "towers"). Every
@@ -740,7 +740,7 @@ $passed-banner-z-index: 1000;
 $passed-stamp-shadow: 0 0 0 0 rgba($material-charcoal, 0);
 $passed-banner-shadow: 0 6px 24px 0 rgba($material-charcoal, 0.3); //while it is big in the centre
 $passed-banner-flight-easing: ease-in-out;
-//a repeated pass (PlayerHandler.spinPassedStamp): the board's stamp lifts, spins once around its own vertical axis like a road
+//a repeated pass (PlayerHandler.spinPassedStamp): the board's stamp lifts, turns half a turn around its own vertical axis like a road
 //sign on its post, and settles with a small overshoot. Its durations are at the top of this file; the distances in the stamp's em, drawn at 11px (its font size on a 100px spot), so they scale with it
 $passed-stamp-total-duration: $passed-stamp-lift-duration + $passed-stamp-spin-duration + $passed-stamp-settle-duration;
 $passed-stamp-spin-lift-share: math.div($passed-stamp-lift-duration, $passed-stamp-total-duration);
@@ -1377,16 +1377,19 @@ html.nexo-saved-board-view{
             border: 1px dashed $reserve-slot-color; border-radius: 50%; }
     }
     //PASSED: a tilted stamp over the stacks, only while data-passed is true. Out of the flow, so the side never gets wider
-    .passed-stamp{ @include passed-stamp-look(calc(var(--top-bar-cell) * #{$top-bar-passed-stamp-font-ratio})); position: absolute; left: 50%; top: 50%; translate: -50% -50%; rotate: -6deg;
+    .passed-stamp{ font-size: calc(var(--top-bar-cell) * #{$top-bar-passed-stamp-font-ratio}); position: absolute; left: 50%; top: 50%; translate: -50% -50%; rotate: -6deg;
         opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0.3s; }
     &[data-passed="true"] .passed-stamp{ opacity: 1; visibility: visible; }
+    //its two faces (PlayerHandler.createTopBarSide): the front makes the stamp's box; the back, exactly over it and the same, is
+    //only there while it spins
+    .passed-stamp-face{ @include passed-stamp-look(inherit); }
+    .passed-stamp-back{ display: none; position: absolute; inset: 0px; }
     //[BGA] another pass while the stamp already shows: it spins in place (one-shot class on the row, the stamp's perspective)
     .player-board-reserve-row.passed-stamp-spin{ perspective: calc(var(--top-bar-cell) * #{$passed-stamp-spin-perspective-ratio});
-        .passed-stamp{ transform-style: preserve-3d; animation: passed-stamp-spin $passed-stamp-total-duration;
-            &, &::after{ -webkit-backface-visibility: hidden; backface-visibility: hidden; }
-            //its back: the same plate with nothing on it, so no mirrored text and one turn reads as one (a sign printed on both
-            //sides looks the same after half a turn, so it seemed to spin twice)
-            &::after{ content: ""; position: absolute; box-sizing: border-box; inset: -#{stamp-em(2)}; border: inherit; border-radius: inherit; background-color: inherit; transform: rotateY(180deg); } } }
+        .passed-stamp{ transform-style: preserve-3d; animation: passed-stamp-spin $passed-stamp-total-duration; }
+        //the front's rotateY(0deg): without a transform of its own, Firefox shows it through the back
+        .passed-stamp-face{ transform: rotateY(0deg); -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+        .passed-stamp-back{ display: flex; transform: rotateY(180deg); } }
     //[BGA] the reserve's count under the stacks (PlayerHandler.updateReserveCount), every layout: out of the flow, a short fixed line
     //(the label's ::after) at the avatar end, the text, then a long line (.reserve-count-main::after) towards the centre. The label is
     //exactly as wide as the stacks holding a disc (--filled-stacks, set by PlayerHandler.updateFilledStacks: a stack with one disc
@@ -1431,22 +1434,23 @@ html.nexo-saved-board-view{
 .mobile_version .top-bar-player .reserve-count-text{ font-weight: $top-bar-score-font-weight; }
 @media (prefers-reduced-motion: reduce){ .top-bar-player .reserve-count-label{ transition: none; } }
 @media (prefers-reduced-motion: reduce){ .top-bar-player .player-board-reserve-row.passed-stamp-spin .passed-stamp{ animation: none; } }
-//the stamp's `transform` only: its place and tilt are its `translate` and `rotate`. One full turn, its blank back (the
-//stamp's ::after) showing from 90deg to 270deg. The turn eases in and out: a quadratic ease-in over the first 90deg, a steady 180deg, an ease-out over the
-//last 90deg, a third of its time each, which keeps its speed continuous
+//the stamp's `transform` only: its place and tilt are its `translate` and `rotate`. Half a turn, from its front to its
+//back (.passed-stamp-back), which looks the same, so the jump back to 0deg as the animation ends doesn't show (a full turn
+//looked like two). The turn eases in and out: a quadratic ease-in over the first 45deg, a steady 90deg, an ease-out over the
+//last 45deg, a third of its time each, which keeps its speed continuous
 @keyframes passed-stamp-spin{
     $up: translateY(-$passed-stamp-spin-lift);
     $turn-from: math.percentage($passed-stamp-spin-lift-share);
     $turn-to: math.percentage($passed-stamp-spin-lift-share + $passed-stamp-spin-turn-share);
-    $edge-1: $turn-from + math.div($turn-to - $turn-from, 3);
-    $edge-2: $turn-from + math.div($turn-to - $turn-from, 3) * 2;
+    $steady-from: $turn-from + math.div($turn-to - $turn-from, 3);
+    $steady-to: $turn-from + math.div($turn-to - $turn-from, 3) * 2;
     0%{ transform: translateY(0em) rotateY(0deg); animation-timing-function: ease-out; }
     #{$turn-from}{ transform: $up rotateY(0deg); animation-timing-function: cubic-bezier(0.3333, 0, 0.6667, 0.3333); }
-    #{$edge-1}{ transform: $up rotateY(90deg); animation-timing-function: linear; }
-    #{$edge-2}{ transform: $up rotateY(270deg); animation-timing-function: cubic-bezier(0.3333, 0.6667, 0.6667, 1); }
-    #{$turn-to}{ transform: $up rotateY(360deg); animation-timing-function: ease-in; }
-    #{$turn-to + (100% - $turn-to) * $passed-stamp-spin-fall-share}{ transform: translateY($passed-stamp-spin-overshoot) rotateY(360deg); animation-timing-function: ease-out; }
-    100%{ transform: translateY(0em) rotateY(360deg); }
+    #{$steady-from}{ transform: $up rotateY(45deg); animation-timing-function: linear; }
+    #{$steady-to}{ transform: $up rotateY(135deg); animation-timing-function: cubic-bezier(0.3333, 0.6667, 0.6667, 1); }
+    #{$turn-to}{ transform: $up rotateY(180deg); animation-timing-function: ease-in; }
+    #{$turn-to + (100% - $turn-to) * $passed-stamp-spin-fall-share}{ transform: translateY($passed-stamp-spin-overshoot) rotateY(180deg); animation-timing-function: ease-out; }
+    100%{ transform: translateY(0em) rotateY(180deg); }
 }
 
 //[BGA] a pass (PlayerHandler.animatePass): the PASSED stamp scaled up, centred on the screen with the player's name above
