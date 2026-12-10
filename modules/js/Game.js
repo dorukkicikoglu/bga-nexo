@@ -1843,6 +1843,7 @@ class PlayerHandler {
         this.playerID = playerID;
         this.reserve = reserve;
         this.passed = passed;
+        this.passBanner = null; //[BGA] the pass banner on its way (animatePass), so there is never a second one
         this.reserveStacks = []; //stack 0 first: next to the avatar on either side (Game.scss mirrors the right side)
         this.createTopBarSide(side);
         this.createScore(side, score);
@@ -1893,7 +1894,12 @@ class PlayerHandler {
         }
         //ids for TooltipHandler
         this.reserveStacksElement.id = 'reserve-stacks-' + this.playerID;
-        this.sideElement.querySelector('.passed-stamp').id = 'passed-stamp-' + this.playerID;
+        const passedStamp = this.sideElement.querySelector('.passed-stamp');
+        passedStamp.id = 'passed-stamp-' + this.playerID;
+        passedStamp.addEventListener('animationend', (event) => {
+            if (event.target === passedStamp && event.animationName === PlayerHandler.STAMP_SPIN_CLASS)
+                passedStamp.parentElement.classList.remove(PlayerHandler.STAMP_SPIN_CLASS);
+        });
     }
     //the avatar at 184px: the player panel's avatar (BGA's avatar_<id>) with its size suffix (_32, _50, _92) swapped for _184, or
     //the framework's own 184px url when the panel has none. fallbackUrl: the panel's image as it is, if the 184 one fails to load
@@ -1999,18 +2005,44 @@ class PlayerHandler {
     }
     showPassedStamp(show) {
         this.sideElement.setAttribute('data-passed', show ? 'true' : 'false');
+        if (!show)
+            this.sideElement.querySelector('.player-board-reserve-row').classList.remove(PlayerHandler.STAMP_SPIN_CLASS); //a hidden stamp never spins
     }
     isPassedStampShown() { return this.sideElement.getAttribute('data-passed') === 'true'; } //the touch tooltip adds its text then
     //[BGA] the active player's avatar glows (Game.setActivePlayer)
     setActive(active) {
         this.sideElement.classList.toggle('active-top-bar-player', active);
     }
-    //[BGA] a pass, seen by everyone: a big PASSED stamp with the player's name pops in at the centre of the screen, holds,
+    //[BGA] a pass, seen by everyone. Each player has one PASSED stamp (createTopBarSide), and at most one banner flying onto it:
+    //the first pass plays the banner; another pass while the stamp already shows (the opponent played, still no valid move) only
+    //spins that stamp in place; another while the banner is still on its way waits for that banner
+    animatePass() {
+        if (this.passBanner)
+            return this.passBanner;
+        if (this.isPassedStampShown()) {
+            this.spinPassedStamp();
+            return Promise.resolve();
+        }
+        this.passBanner = this.animatePassBanner().finally(() => { this.passBanner = null; });
+        return this.passBanner;
+    }
+    //[BGA] a repeated pass: the stamp lifts, spins once like a road sign on its post and settles (Game.scss), restarted from its
+    //beginning if it was still spinning. Nothing waits for it: it takes seconds (Game.scss: $passed-stamp-lift-duration and the next
+    //two), and the next player's turn must not. Nothing moves with reduced motion
+    spinPassedStamp() {
+        const reserveRow = this.sideElement.querySelector('.player-board-reserve-row');
+        reserveRow.classList.remove(PlayerHandler.STAMP_SPIN_CLASS);
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+            return;
+        void reserveRow.offsetWidth; //restarts a spin still playing
+        reserveRow.classList.add(PlayerHandler.STAMP_SPIN_CLASS);
+    }
+    //[BGA] a player's first pass: a big PASSED stamp with the player's name pops in at the centre of the screen, holds,
     //then shrinks onto this player's PASSED stamp over their reserve. The player is marked passed as it lands: the stamp fades in under
     //it, or, when it doesn't show (both players passed: the game is over), the banner fades out where it landed.
     //The banner is in <body>, outside BGA's mobile scaling: it converts screen px with its own measured zoom, like
     //Game.getSlidingCloneTransform. Its transform holds its rotation (the stamp's rotate), so translate is never rotated
-    async animatePass() {
+    async animatePassBanner() {
         const passedStamp = this.sideElement.querySelector('.passed-stamp');
         const rotation = getComputedStyle(passedStamp).rotate;
         const rotate = (rotation && rotation !== 'none') ? rotation : '0deg';
@@ -2107,6 +2139,7 @@ class PlayerHandler {
     isPassed() { return this.passed; }
 }
 PlayerHandler.SCORE_PULSE_CLASS = 'score-pulse'; //one-shot, on a score that changed (Game.scss: $top-bar-score-pulse-*)
+PlayerHandler.STAMP_SPIN_CLASS = 'passed-stamp-spin'; //one-shot, on the reserve row while its PASSED stamp spins (Game.scss: $passed-stamp-*-duration); the animation's name too
 //the reserve: RESERVE_STACK_COUNT stacks of up to RESERVE_STACK_SIZE discs side by side, DISCS_PER_PLAYER (25) in all
 PlayerHandler.RESERVE_STACK_COUNT = 5;
 PlayerHandler.RESERVE_STACK_SIZE = 5;
@@ -3899,7 +3932,8 @@ class Game {
         await this.boardHandler.recenter();
     }
     //[BGA] the automatic pass: the log row, the big PASSED banner flying onto the player board's stamp (the notification
-    //lasts as long as it does, so a second pass or the game end waits for it), and the stamp. No banner with animations off
+    //lasts as long as it does, so a second pass or the game end waits for it), and the stamp. A player whose stamp already
+    //shows gets no banner: it spins in place, holding nothing up (PlayerHandler.animatePass). No banner, no spin with animations off
     //(instantaneous mode, fast replay, a hidden tab) or in a replay: the stamp just applies
     async notif_playerPassed(args) {
         const player = this.players[args.player_id];
@@ -3908,8 +3942,8 @@ class Game {
         player.setReserve(args.reserve);
         await this.showPass(player);
     }
-    //a pass on a player board, for the notification and debug_passAnim alike: the big banner flying onto the board's stamp,
-    //or, with animations off or in a replay, just the stamp
+    //a pass on a player board, for the notification and debug_passAnim alike: the big banner flying onto the board's stamp
+    //(or the stamp's spin if it already shows), or, with animations off or in a replay, just the stamp
     async showPass(player) {
         if (this.bga.gameui.bgaAnimationsActive() && !this.isReplay())
             await player.animatePass(); //marks the player passed as it lands
@@ -3918,7 +3952,7 @@ class Game {
     }
     //client-only console helpers, nothing reaches the server (on gameui in setup()): window[0].gameui.debug_passAnim(2).
     //`who` is a turn-order position (1 to 4, by player_no, the same for every viewer) or a player id. The pass plays
-    //exactly as a real one, so with the other player already passed it is the game-ending pass (the banner fades out)
+    //exactly as a real one: again for the same player, their stamp spins in place; with the other player already passed it is the game-ending pass (the banner fades out)
     async debug_passAnim(who) {
         const order = Object.keys(this.gamedatas.players).map(Number).sort((a, b) => Number(this.gamedatas.players[a].player_no) - Number(this.gamedatas.players[b].player_no));
         const value = Number(who);

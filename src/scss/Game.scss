@@ -14,6 +14,12 @@
  * -----
  */
 
+//[BGA] the PASSED stamp's spin on a repeated pass (PlayerHandler.spinPassedStamp, @keyframes passed-stamp-spin): how long each
+//part takes, one after the other. Only here: the keyframes follow, and nothing in the TS depends on them
+$passed-stamp-lift-duration: 120ms; //rising off the stacks
+$passed-stamp-spin-duration: 1900ms; //the full turn
+$passed-stamp-settle-duration: 150ms; //coming back down, with a small overshoot
+
 //spots, the board and the page background are drawn in CSS, the discs from a sprite (img/wooden_discs.webp, see "towers"). Every
 //size and color is a variable below, so real art can replace them
 $cell-size: min(5.6vw, 72px); //one spot of the grid on desktop, the default; the board sets its own (BoardHandler.fitToViewport)
@@ -734,6 +740,15 @@ $passed-banner-z-index: 1000;
 $passed-stamp-shadow: 0 0 0 0 rgba($material-charcoal, 0);
 $passed-banner-shadow: 0 6px 24px 0 rgba($material-charcoal, 0.3); //while it is big in the centre
 $passed-banner-flight-easing: ease-in-out;
+//a repeated pass (PlayerHandler.spinPassedStamp): the board's stamp lifts, spins once around its own vertical axis like a road
+//sign on its post, and settles with a small overshoot. Its durations are at the top of this file; the distances in the stamp's em, drawn at 11px (its font size on a 100px spot), so they scale with it
+$passed-stamp-total-duration: $passed-stamp-lift-duration + $passed-stamp-spin-duration + $passed-stamp-settle-duration;
+$passed-stamp-spin-lift-share: math.div($passed-stamp-lift-duration, $passed-stamp-total-duration);
+$passed-stamp-spin-turn-share: math.div($passed-stamp-spin-duration, $passed-stamp-total-duration); //the rest settles
+$passed-stamp-spin-fall-share: 0.6; //of the settling: falling past its place, the rest coming back up to it
+$passed-stamp-spin-lift: math.div(5, 11) * 1em;
+$passed-stamp-spin-overshoot: math.div(1.5, 11) * 1em;
+$passed-stamp-spin-perspective-ratio: 2.5; //the perspective's distance, in spots (the stamp is about 0.9 wide)
 @function stamp-em($px){ @return math.div($px, 13) * 1em; } //the stamp's lengths, drawn at 13px
 @mixin passed-stamp-look($font-size) { display: flex; align-items: center; gap: stamp-em(5); padding: stamp-em(1) stamp-em(7); border: stamp-em(2) solid $passed-stamp-color; border-radius: stamp-em(4);
     background-color: rgba(255, 255, 255, 0.7); color: $passed-stamp-color; font-size: $font-size; font-weight: bold; text-transform: uppercase; letter-spacing: stamp-em(1); white-space: nowrap; box-shadow: $passed-stamp-shadow; }
@@ -1365,6 +1380,9 @@ html.nexo-saved-board-view{
     .passed-stamp{ @include passed-stamp-look(calc(var(--top-bar-cell) * #{$top-bar-passed-stamp-font-ratio})); position: absolute; left: 50%; top: 50%; translate: -50% -50%; rotate: -6deg;
         opacity: 0; visibility: hidden; transition: opacity 0.3s ease, visibility 0.3s; }
     &[data-passed="true"] .passed-stamp{ opacity: 1; visibility: visible; }
+    //[BGA] another pass while the stamp already shows: it spins in place (one-shot class on the row, the stamp's perspective)
+    .player-board-reserve-row.passed-stamp-spin{ perspective: calc(var(--top-bar-cell) * #{$passed-stamp-spin-perspective-ratio});
+        .passed-stamp{ backface-visibility: hidden; animation: passed-stamp-spin $passed-stamp-total-duration; } }
     //[BGA] the reserve's count under the stacks (PlayerHandler.updateReserveCount), every layout: out of the flow, a short fixed line
     //(the label's ::after) at the avatar end, the text, then a long line (.reserve-count-main::after) towards the centre. The label is
     //exactly as wide as the stacks holding a disc (--filled-stacks, set by PlayerHandler.updateFilledStacks: a stack with one disc
@@ -1408,6 +1426,27 @@ html.nexo-saved-board-view{
 }
 .mobile_version .top-bar-player .reserve-count-text{ font-weight: $top-bar-score-font-weight; }
 @media (prefers-reduced-motion: reduce){ .top-bar-player .reserve-count-label{ transition: none; } }
+@media (prefers-reduced-motion: reduce){ .top-bar-player .player-board-reserve-row.passed-stamp-spin .passed-stamp{ animation: none; } }
+//the stamp's `transform` only: its place and tilt are its `translate` and `rotate`. A full turn, drawn as a sign printed on both
+//sides: whenever it is edge-on (90deg, 270deg) it jumps half a turn (step-end, unseen), so the side shown always reads, never
+//mirrored nor hidden. The turn eases in and out: a quadratic ease-in over the first 90deg, a steady 180deg, an ease-out over the
+//last 90deg, a third of its time each, which keeps its speed continuous
+@keyframes passed-stamp-spin{
+    $up: translateY(-$passed-stamp-spin-lift);
+    $turn-from: math.percentage($passed-stamp-spin-lift-share);
+    $turn-to: math.percentage($passed-stamp-spin-lift-share + $passed-stamp-spin-turn-share);
+    $edge-1: $turn-from + math.div($turn-to - $turn-from, 3);
+    $edge-2: $turn-from + math.div($turn-to - $turn-from, 3) * 2;
+    0%{ transform: translateY(0em) rotateY(0deg); animation-timing-function: ease-out; }
+    #{$turn-from}{ transform: $up rotateY(0deg); animation-timing-function: cubic-bezier(0.3333, 0, 0.6667, 0.3333); }
+    #{$edge-1}{ transform: $up rotateY(90deg); animation-timing-function: step-end; }
+    #{$edge-1 + 0.01%}{ transform: $up rotateY(-90deg); animation-timing-function: linear; }
+    #{$edge-2}{ transform: $up rotateY(90deg); animation-timing-function: step-end; }
+    #{$edge-2 + 0.01%}{ transform: $up rotateY(-90deg); animation-timing-function: cubic-bezier(0.3333, 0.6667, 0.6667, 1); }
+    #{$turn-to}{ transform: $up rotateY(0deg); animation-timing-function: ease-in; }
+    #{$turn-to + (100% - $turn-to) * $passed-stamp-spin-fall-share}{ transform: translateY($passed-stamp-spin-overshoot) rotateY(0deg); animation-timing-function: ease-out; }
+    100%{ transform: translateY(0em) rotateY(0deg); }
+}
 
 //[BGA] a pass (PlayerHandler.animatePass): the PASSED stamp scaled up, centred on the screen with the player's name above
 //it, then flown onto the top bar's stamp by its transform (which holds the -6deg rotation too). Fixed in <body>, outside

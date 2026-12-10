@@ -962,3 +962,15 @@ Deploy `nexo.css` (and `modules/js/Game.js`: comments only). No server change. C
 - [ ] No thin line under the text when the line is hidden (1 to 3 filled stacks), desktop and phone, at a few window sizes.
 - [ ] Tablet (BGA's desktop layout, e.g. an iPad): the same as desktop.
 - [ ] Phone, upright and sideways: everything exactly as before.
+
+## After M1: repeated pass spins the stamp
+
+Deploy `modules/js/Game.js` and `nexo.css`. No server change.
+
+- [ ] Console: `window[0].gameui.debug_clearPassed(); window[0].gameui.debug_passAnim(2)`: the big banner flies onto player 2's stamp, as before. `window[0].gameui.debug_passAnim(2)` again: no banner; the stamp lifts, spins once (its text always readable, never mirrored) and settles exactly where it was.
+- [ ] The lift and settling are quick, the turn slower (about 1.9s, 2.2s in all), and you can draft and confirm while it plays.
+- [ ] Run it again mid-spin: the spin restarts; only one stamp.
+- [ ] Real passes: on your turn, `debug_setReserves(5, 0)`, confirm a turn of 1 disc: the opponent passes with the banner. Confirm another disc: their stamp spins in place.
+- [ ] F5 while their stamp shows, then confirm another disc: the stamp spins, no banner.
+- [ ] A player who placed again since their last pass gets the banner on the next one; the pass that ends the game still shows it.
+- [ ] Reduced motion, or a replay: the stamp stays still on a repeated pass, no banner.

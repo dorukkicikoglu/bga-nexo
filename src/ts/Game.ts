@@ -594,7 +594,8 @@ export class Game {
     }
 
     //[BGA] the automatic pass: the log row, the big PASSED banner flying onto the player board's stamp (the notification
-    //lasts as long as it does, so a second pass or the game end waits for it), and the stamp. No banner with animations off
+    //lasts as long as it does, so a second pass or the game end waits for it), and the stamp. A player whose stamp already
+    //shows gets no banner: it spins in place, holding nothing up (PlayerHandler.animatePass). No banner, no spin with animations off
     //(instantaneous mode, fast replay, a hidden tab) or in a replay: the stamp just applies
     public async notif_playerPassed(args: PlayerPassedArgs) {
         const player = this.players[args.player_id];
@@ -605,8 +606,8 @@ export class Game {
         await this.showPass(player);
     }
 
-    //a pass on a player board, for the notification and debug_passAnim alike: the big banner flying onto the board's stamp,
-    //or, with animations off or in a replay, just the stamp
+    //a pass on a player board, for the notification and debug_passAnim alike: the big banner flying onto the board's stamp
+    //(or the stamp's spin if it already shows), or, with animations off or in a replay, just the stamp
     private async showPass(player: PlayerHandler): Promise<void> {
         if(this.bga.gameui.bgaAnimationsActive() && !this.isReplay())
             await player.animatePass(); //marks the player passed as it lands
@@ -615,7 +616,7 @@ export class Game {
 
     //client-only console helpers, nothing reaches the server (on gameui in setup()): window[0].gameui.debug_passAnim(2).
     //`who` is a turn-order position (1 to 4, by player_no, the same for every viewer) or a player id. The pass plays
-    //exactly as a real one, so with the other player already passed it is the game-ending pass (the banner fades out)
+    //exactly as a real one: again for the same player, their stamp spins in place; with the other player already passed it is the game-ending pass (the banner fades out)
     public async debug_passAnim(who: number | string): Promise<void> {
         const order = Object.keys(this.gamedatas.players).map(Number).sort((a, b) => Number(this.gamedatas.players[a].player_no) - Number(this.gamedatas.players[b].player_no));
         const value = Number(who);
