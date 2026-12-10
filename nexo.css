@@ -1425,7 +1425,7 @@ html.nexo-no-container-units .top-bar-scoreboard {
 }
 .top-bar-player .player-board-reserve-row.passed-stamp-spin .passed-stamp {
   backface-visibility: hidden;
-  animation: passed-stamp-spin 2170ms;
+  animation: passed-stamp-spin 1270ms;
 }
 .top-bar-player {
   --reserve-count-gap: calc(var(--top-bar-stack-cell) * 0.16);
@@ -1515,31 +1515,31 @@ html.nexo-no-container-units .top-bar-scoreboard {
     transform: translateY(0em) rotateY(0deg);
     animation-timing-function: ease-out;
   }
-  5.5299539171% {
+  9.4488188976% {
     transform: translateY(-0.4545454545em) rotateY(0deg);
     animation-timing-function: cubic-bezier(0.3333, 0, 0.6667, 0.3333);
   }
-  34.7158218126% {
+  35.6955380577% {
     transform: translateY(-0.4545454545em) rotateY(90deg);
     animation-timing-function: step-end;
   }
-  34.7258218126% {
+  35.7055380577% {
     transform: translateY(-0.4545454545em) rotateY(-90deg);
     animation-timing-function: linear;
   }
-  63.9016897081% {
+  61.9422572178% {
     transform: translateY(-0.4545454545em) rotateY(90deg);
     animation-timing-function: step-end;
   }
-  63.9116897081% {
+  61.9522572178% {
     transform: translateY(-0.4545454545em) rotateY(-90deg);
     animation-timing-function: cubic-bezier(0.3333, 0.6667, 0.6667, 1);
   }
-  93.0875576037% {
+  88.188976378% {
     transform: translateY(-0.4545454545em) rotateY(0deg);
     animation-timing-function: ease-in;
   }
-  97.2350230415% {
+  95.2755905512% {
     transform: translateY(0.1363636364em) rotateY(0deg);
     animation-timing-function: ease-out;
   }
@@ -1918,3 +1918,5 @@ html.dark:not(.nexo-saved-board-view) #page-title .nexo-tower.status-disc.used-s
   border: 1.5px dashed var(--dark-status-disc-slot-color);
   border-radius: 50%;
 }
+
+/*# sourceMappingURL=nexo.css.map */
