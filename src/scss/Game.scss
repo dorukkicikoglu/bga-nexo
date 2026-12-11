@@ -449,6 +449,10 @@ $reserve-count-line-duration: 0.2s; //the line growing or shrinking as stacks fi
 //375px phone, 7.6px on a 320px one, 10.4px on a 430px one; 0.24 until 2026-11-30); it never grows, and shows only with room for it,
 //the text and the long line's minimum (decided by the label's flex wrap from this same width, no script)
 $reserve-count-short-line-stack-ratio: 0.48;
+//[BGA] the draft's preview of discs given back, the "+2" of "3+2 Discs" (PlayerHandler.updateReserveCount): the label's own color,
+//smaller and faded like the scoreboard's "would be" scores (larger than their $top-bar-score-preview-scale: inline in a small line)
+$reserve-count-gain-scale: 0.8; //of the count's font size
+$reserve-count-gain-opacity: 0.55;
 //the active player's avatar (Game.setActivePlayer): a soft outer glow, no ring, in the player's own color (--player-color, set inline
 //from gamedatas by PlayerHandler), breathing slowly between its low and high values (none with reduced motion)
 $top-bar-active-glow-duration: 0.3s; //fading in and out as the turn passes
@@ -1234,6 +1238,7 @@ html.nexo-saved-board-view{
     #nexo-board .towers-layer .board-tower.being-replaced{ opacity: 1; }
     .nexo-tower.status-disc.used-status-disc{ opacity: 1; }
     #nexo-top-bar .top-bar-score-preview{ visibility: hidden; }
+    #nexo-top-bar .reserve-count-gain{ display: none; } //display, not visibility: no gap left before "Discs"
 }
 //an occupied ring's box ($spot-ring-occupied-*, like .board-spot's), from the tower's own disc size
 .board-tower.largest-group-tower::before{ content: ""; position: absolute;
@@ -1423,7 +1428,8 @@ html.nexo-saved-board-view{
         .reserve-count-text{ flex: none; font-weight: $reserve-count-desktop-font-weight; }
         //[BGA] an empty reserve shows no "0 Discs" (PlayerHandler.updateReserveCount): hidden in place, never display: none, so
         //nothing in the top bar moves; back with the first disc
-        .reserve-count-text.empty-reserve-count{ visibility: hidden; } }
+        .reserve-count-text.empty-reserve-count{ visibility: hidden; }
+        .reserve-count-gain{ font-size: #{$reserve-count-gain-scale * 1em}; opacity: $reserve-count-gain-opacity; } }
     &[data-side="left"] .reserve-count-label{ left: 0px; flex-direction: row-reverse; } //the short line at the left, then the text and the long line
     &[data-side="right"] .reserve-count-label{ right: 0px; }
     &[data-side="right"] .reserve-count-main{ flex-direction: row-reverse; } //mirrored: the text at the right, the long line to its left

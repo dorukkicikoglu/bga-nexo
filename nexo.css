@@ -1119,6 +1119,9 @@ html.nexo-saved-board-view .nexo-tower.status-disc.used-status-disc {
 html.nexo-saved-board-view #nexo-top-bar .top-bar-score-preview {
   visibility: hidden;
 }
+html.nexo-saved-board-view #nexo-top-bar .reserve-count-gain {
+  display: none;
+}
 
 .board-tower.largest-group-tower::before {
   content: "";
@@ -1495,6 +1498,10 @@ html.nexo-no-container-units .top-bar-scoreboard {
 }
 .top-bar-player .reserve-count-main .reserve-count-text.empty-reserve-count {
   visibility: hidden;
+}
+.top-bar-player .reserve-count-main .reserve-count-gain {
+  font-size: 0.8em;
+  opacity: 0.55;
 }
 .top-bar-player[data-side=left] .reserve-count-label {
   left: 0px;

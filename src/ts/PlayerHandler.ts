@@ -23,6 +23,7 @@ export class PlayerHandler{
     private reserveStacksElement: HTMLDivElement;
     private passBanner: Promise<void> | null = null; //[BGA] the pass banner on its way (animatePass), so there is never a second one
     private reserveCountTextElement: HTMLSpanElement; //[BGA] the "25 Discs" label under the stacks (Game.scss)
+    private reserveGainPreview: number = 0; //[BGA] discs the active player's draft would give back to this player ("3+2 Discs"), 0 for none
     private scoreValueElement: HTMLSpanElement; //[BGA] this player's number in the scoreboard at the board's top centre
     private scorePreviewElement: HTMLSpanElement; //[BGA] its "would be" score while the active player drafts, on its outer side
     private score: number;
@@ -114,6 +115,7 @@ export class PlayerHandler{
      */
     public setReserve(reserve: number): void {
         this.reserve = Math.max(0, reserve);
+        this.reserveGainPreview = 0; //[BGA] the server's count includes any discs given back: the draft's preview ends in this same update
         if(!this.reserveStacks.every((stack, stackIndex) => PlayerHandler.getStackDiscs(stack).length === this.getStackHeight(stackIndex)))
             this.reserveStacks.forEach((stack, stackIndex) => {
                 PlayerHandler.getStackDiscs(stack).forEach(disc => disc.remove());
@@ -156,17 +158,41 @@ export class PlayerHandler{
             addedDiscs.push(disc);
         }
         this.reserve += count;
+        //[BGA] discs given back by a confirmed turn leave the draft's preview ("0+1 Discs") as they join the count ("1 Disc") in
+        //one update, so the old count never shows in between; a turn with several replacements hands it over one spot at a time
+        this.reserveGainPreview = Math.max(0, this.reserveGainPreview - count);
         this.updateReserveCount();
         return addedDiscs;
     }
 
     //the reserve's count, wherever it shows: the tooltip and the label under the stacks. Both read this.reserve, set
-    //by setReserve(), takeDiscs() and addDiscs(), so they change together with the stacks
+    //by setReserve(), takeDiscs() and addDiscs(), so they change together with the stacks. [BGA] The label also shows the
+    //draft's gain preview (setReserveGainPreview), "3+2 Discs", the "+2" in its own span; the tooltip keeps the real count
     private updateReserveCount(): void {
         this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
-        this.reserveCountTextElement.textContent = (this.reserve === 1) ? _('1 Disc') : _('${n} Discs').replace('${n}', this.reserve.toString());
-        this.reserveCountTextElement.classList.toggle('empty-reserve-count', this.reserve === 0); //[BGA] no "0 Discs": hidden in place (Game.scss)
+        const gain = this.reserveGainPreview;
+        if(gain > 0){
+            //always the plural with a gain ("0+1 Discs"); the translation is split around ${n}, so the gain is a DOM node, never HTML
+            const [before, after] = _('${n} Discs').split('${n}');
+            const gainElement = document.createElement('span');
+            gainElement.className = 'reserve-count-gain';
+            gainElement.textContent = '+' + gain;
+            this.reserveCountTextElement.replaceChildren(before ?? '', this.reserve.toString(), gainElement, after ?? '');
+        } else
+            this.reserveCountTextElement.textContent = (this.reserve === 1) ? _('1 Disc') : _('${n} Discs').replace('${n}', this.reserve.toString());
+        this.reserveCountTextElement.classList.toggle('empty-reserve-count', this.reserve === 0 && gain === 0); //[BGA] no "0 Discs": hidden in place (Game.scss)
         this.updateFilledStacks();
+    }
+
+    //[BGA] the discs the active player's draft would give back to this player if confirmed now (Game.setReserveGainPreviews):
+    //shown after the count as "+N" while above 0, gone at 0. Display only: this.reserve is untouched. Once the turn is confirmed,
+    //addDiscs() moves it into the count as the discs come back, and setReserve() clears what is left
+    public setReserveGainPreview(gain: number): void {
+        gain = Math.max(0, gain);
+        if(gain === this.reserveGainPreview)
+            return;
+        this.reserveGainPreview = gain;
+        this.updateReserveCount();
     }
 
     //[BGA] how many stacks show at least one disc, as --filled-stacks on the side: the count label's line spans them (Game.scss).

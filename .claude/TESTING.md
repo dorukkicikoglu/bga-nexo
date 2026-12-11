@@ -974,3 +974,20 @@ Deploy `modules/js/Game.js` and `nexo.css`. No server change.
 - [ ] F5 while their stamp shows, then confirm another disc: the stamp spins, no banner.
 - [ ] A player who placed again since their last pass gets the banner on the next one; the pass that ends the game still shows it.
 - [ ] Reduced motion, or a replay: the stamp stays still on a repeated pass, no banner.
+
+## After M1: discs given back preview
+
+Deploy `modules/js/Game.js` and `nexo.css`. No server change. Play a few turns so each player has towers of several heights (or `debug_fillBoard`).
+
+- [ ] On your turn, draft a replacement of an enemy 2-tower (3 discs): the opponent's count reads "N+2 Discs", the "+2" smaller and faded in their color. Raise that tower to 4 or 5 discs: still "+2" (the enemy tower's height counts, not yours).
+- [ ] Two replacements in one turn (e.g. two enemy 1-towers with 2 discs each): "+2"; undo one: "+1"; undo it too (or hold undo): the "+N" goes. A new tower alone never shows it.
+- [ ] Click past a replacement's highest height (it is taken back): the "+N" drops at once.
+- [ ] Open "Confirm anyway?", then Cancel: the "+N" stays. Confirm: the "+N" stays until the replaced tower's discs start flying back, then the count goes straight to the total ("0+1 Discs" to "1 Disc", "3+2 Discs" to "5 Discs"), never showing the old count in between. Draft a new tower first and the replacement second: the "+N" still holds through the first tower's flight.
+- [ ] Two replacements in one confirmed turn (e.g. "3+3 Discs"): it steps to "4+2 Discs" (or "5+1") as the first spot's discs leave, then "6 Discs": the total never drops.
+- [ ] A refused turn (hard to force; skip if you can't): the "+N" never goes and the draft is editable again.
+- [ ] Animations off (BGA's animation setting, or the tab hidden while you confirm): no in-between count either.
+- [ ] The opponent and a spectator never see a "+N" during your draft.
+- [ ] An opponent with 0 discs (`debug_setReserves(5, 0)`, after they have towers): replacing one shows "0+1 Discs" (always plural); undo: the label hides again, nothing moves.
+- [ ] Hover or tap the scoreboard or a side (the saved board view): the "+N" hides with the draft, no gap before "Discs", and comes back when it ends.
+- [ ] Narrow window and phone: "21+4 Discs" stays clear of the scores and the other player's label.
+- [ ] Your own count never shows a "+N"; the reserve tooltips always give the real count.

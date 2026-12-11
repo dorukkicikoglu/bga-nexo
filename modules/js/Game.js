@@ -1569,6 +1569,7 @@ class PlaceTowers {
         this.game.boardHandler.setDraftClickHandlers(null);
         this.game.boardHandler.setDraft(null);
         this.game.setScorePreviews(null);
+        this.game.setReserveGainPreviews(null);
     }
     canDraft() { return this.drafting && !this.confirming && !this.game.isInterfaceLocked(); }
     getDiscsUsed() { return this.pending.reduce((sum, tower) => sum + tower.height, 0); }
@@ -1768,7 +1769,20 @@ class PlaceTowers {
         });
         //[BGA] the scoreboard's "would be" scores, both players', while anything is drafted; none once the turn is on its way
         this.game.setScorePreviews((this.pending.length > 0 && !this.confirming) ? this.getPreviewScores() : null);
+        //[BGA] the discs each player would get back, on their count under the stacks ("3+2 Discs"), while anything is drafted. Kept
+        //while confirming: towersPlaced hands it over to the real count as it adds the discs (PlayerHandler.addDiscs, setReserve),
+        //so the count never shows its old value in between; a refused turn keeps it, onLeavingState clears whatever is left
+        this.game.setReserveGainPreviews(this.pending.length > 0 ? this.getReserveGains() : null);
         this.updateTitle();
+    }
+    //[BGA] the discs each player would get back if the draft were confirmed now, the server's rule (NEXOTableManager::applyTurn):
+    //every replaced tower gives its whole height back to its owner, whatever the new tower's height
+    getReserveGains() {
+        const gains = {};
+        for (const tower of this.pending)
+            if (tower.kind === 'replace' && tower.replaced)
+                gains[tower.replaced.player_id] = (gains[tower.replaced.player_id] ?? 0) + tower.replaced.height;
+        return gains;
     }
     //[BGA] each player's score if the draft were confirmed now: the board with the draft applied (a new tower added, a replaced
     //tower now mine at its new height), scored by BoardRules.getLargestGroupSize, the server's rule (NEXOTableManager)
@@ -1844,6 +1858,7 @@ class PlayerHandler {
         this.reserve = reserve;
         this.passed = passed;
         this.passBanner = null; //[BGA] the pass banner on its way (animatePass), so there is never a second one
+        this.reserveGainPreview = 0; //[BGA] discs the active player's draft would give back to this player ("3+2 Discs"), 0 for none
         this.reserveStacks = []; //stack 0 first: next to the avatar on either side (Game.scss mirrors the right side)
         this.createTopBarSide(side);
         this.createScore(side, score);
@@ -1923,6 +1938,7 @@ class PlayerHandler {
      */
     setReserve(reserve) {
         this.reserve = Math.max(0, reserve);
+        this.reserveGainPreview = 0; //[BGA] the server's count includes any discs given back: the draft's preview ends in this same update
         if (!this.reserveStacks.every((stack, stackIndex) => PlayerHandler.getStackDiscs(stack).length === this.getStackHeight(stackIndex)))
             this.reserveStacks.forEach((stack, stackIndex) => {
                 PlayerHandler.getStackDiscs(stack).forEach(disc => disc.remove());
@@ -1963,16 +1979,40 @@ class PlayerHandler {
             addedDiscs.push(disc);
         }
         this.reserve += count;
+        //[BGA] discs given back by a confirmed turn leave the draft's preview ("0+1 Discs") as they join the count ("1 Disc") in
+        //one update, so the old count never shows in between; a turn with several replacements hands it over one spot at a time
+        this.reserveGainPreview = Math.max(0, this.reserveGainPreview - count);
         this.updateReserveCount();
         return addedDiscs;
     }
     //the reserve's count, wherever it shows: the tooltip and the label under the stacks. Both read this.reserve, set
-    //by setReserve(), takeDiscs() and addDiscs(), so they change together with the stacks
+    //by setReserve(), takeDiscs() and addDiscs(), so they change together with the stacks. [BGA] The label also shows the
+    //draft's gain preview (setReserveGainPreview), "3+2 Discs", the "+2" in its own span; the tooltip keeps the real count
     updateReserveCount() {
         this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
-        this.reserveCountTextElement.textContent = (this.reserve === 1) ? _('1 Disc') : _('${n} Discs').replace('${n}', this.reserve.toString());
-        this.reserveCountTextElement.classList.toggle('empty-reserve-count', this.reserve === 0); //[BGA] no "0 Discs": hidden in place (Game.scss)
+        const gain = this.reserveGainPreview;
+        if (gain > 0) {
+            //always the plural with a gain ("0+1 Discs"); the translation is split around ${n}, so the gain is a DOM node, never HTML
+            const [before, after] = _('${n} Discs').split('${n}');
+            const gainElement = document.createElement('span');
+            gainElement.className = 'reserve-count-gain';
+            gainElement.textContent = '+' + gain;
+            this.reserveCountTextElement.replaceChildren(before ?? '', this.reserve.toString(), gainElement, after ?? '');
+        }
+        else
+            this.reserveCountTextElement.textContent = (this.reserve === 1) ? _('1 Disc') : _('${n} Discs').replace('${n}', this.reserve.toString());
+        this.reserveCountTextElement.classList.toggle('empty-reserve-count', this.reserve === 0 && gain === 0); //[BGA] no "0 Discs": hidden in place (Game.scss)
         this.updateFilledStacks();
+    }
+    //[BGA] the discs the active player's draft would give back to this player if confirmed now (Game.setReserveGainPreviews):
+    //shown after the count as "+N" while above 0, gone at 0. Display only: this.reserve is untouched. Once the turn is confirmed,
+    //addDiscs() moves it into the count as the discs come back, and setReserve() clears what is left
+    setReserveGainPreview(gain) {
+        gain = Math.max(0, gain);
+        if (gain === this.reserveGainPreview)
+            return;
+        this.reserveGainPreview = gain;
+        this.updateReserveCount();
     }
     //[BGA] how many stacks show at least one disc, as --filled-stacks on the side: the count label's line spans them (Game.scss).
     //Counted on the stacks as they show, not on this.reserve: a disc on its way back (addDiscs, hidden) counts only once it has
@@ -3899,6 +3939,12 @@ class Game {
     setScorePreviews(scores) {
         for (const player_id in this.players)
             this.players[player_id].setScorePreview(scores?.[player_id] ?? null);
+    }
+    //[BGA] the discs the player's draft would give back to each player (PlaceTowers.update), shown on their count under the
+    //stacks as "3+2 Discs", or null to hide them all. Works for either side; only the opponent can ever gain
+    setReserveGainPreviews(gains) {
+        for (const player_id in this.players)
+            this.players[player_id].setReserveGainPreview(gains?.[player_id] ?? 0);
     }
     //end utility
     ///////////////////////////////////////////////////

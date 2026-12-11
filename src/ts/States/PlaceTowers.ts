@@ -82,6 +82,7 @@ export class PlaceTowers {
         this.game.boardHandler.setDraftClickHandlers(null);
         this.game.boardHandler.setDraft(null);
         this.game.setScorePreviews(null);
+        this.game.setReserveGainPreviews(null);
     }
 
     private canDraft(): boolean { return this.drafting && !this.confirming && !this.game.isInterfaceLocked(); }
@@ -313,7 +314,21 @@ export class PlaceTowers {
         });
         //[BGA] the scoreboard's "would be" scores, both players', while anything is drafted; none once the turn is on its way
         this.game.setScorePreviews((this.pending.length > 0 && !this.confirming) ? this.getPreviewScores() : null);
+        //[BGA] the discs each player would get back, on their count under the stacks ("3+2 Discs"), while anything is drafted. Kept
+        //while confirming: towersPlaced hands it over to the real count as it adds the discs (PlayerHandler.addDiscs, setReserve),
+        //so the count never shows its old value in between; a refused turn keeps it, onLeavingState clears whatever is left
+        this.game.setReserveGainPreviews(this.pending.length > 0 ? this.getReserveGains() : null);
         this.updateTitle();
+    }
+
+    //[BGA] the discs each player would get back if the draft were confirmed now, the server's rule (NEXOTableManager::applyTurn):
+    //every replaced tower gives its whole height back to its owner, whatever the new tower's height
+    private getReserveGains(): Record<number, number> {
+        const gains: Record<number, number> = {};
+        for(const tower of this.pending)
+            if(tower.kind === 'replace' && tower.replaced)
+                gains[tower.replaced.player_id] = (gains[tower.replaced.player_id] ?? 0) + tower.replaced.height;
+        return gains;
     }
 
     //[BGA] each player's score if the draft were confirmed now: the board with the draft applied (a new tower added, a replaced

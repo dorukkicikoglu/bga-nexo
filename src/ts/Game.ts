@@ -549,6 +549,13 @@ export class Game {
             this.players[player_id].setScorePreview(scores?.[player_id] ?? null);
     }
 
+    //[BGA] the discs the player's draft would give back to each player (PlaceTowers.update), shown on their count under the
+    //stacks as "3+2 Discs", or null to hide them all. Works for either side; only the opponent can ever gain
+    public setReserveGainPreviews(gains: Record<number, number> | null): void {
+        for(const player_id in this.players)
+            this.players[player_id].setReserveGainPreview(gains?.[player_id] ?? 0);
+    }
+
     //end utility
 
     ///////////////////////////////////////////////////
