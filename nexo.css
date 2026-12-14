@@ -372,7 +372,7 @@ html.hide-stack-heights-desktop body:not(.mobile_version) .tower-height-number {
   height: 0px;
 }
 
-.spots-layer, .towers-layer, .draft-controls-layer, .board-message-layer {
+.spots-layer, .towers-layer, .draft-controls-layer, .board-message-layer, .board-hint-layer {
   position: absolute;
   left: 0px;
   top: 0px;
@@ -685,6 +685,95 @@ html.hide-stack-heights-desktop body:not(.mobile_version) .tower-height-number {
 @keyframes tower-message-in {
   from {
     opacity: 0;
+  }
+}
+.board-hint-layer {
+  z-index: 2200;
+  pointer-events: none;
+}
+
+.undo-all-hint {
+  position: absolute;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(180px / var(--board-zoom, 1), var(--board-size) * var(--cell-size) - 12px / var(--board-zoom, 1));
+  padding: calc(3px / var(--board-zoom, 1)) calc(8px / var(--board-zoom, 1));
+  --hint-border: calc(1px / var(--board-zoom, 1));
+  border: var(--hint-border) solid #6a6a6a;
+  border-radius: calc(5px / var(--board-zoom, 1));
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3));
+  background: rgb(60, 53, 49);
+  color: #f2f2f2;
+  transform-origin: calc(100% - var(--tail-right, 0px)) calc(100% + var(--tail-height, 0px));
+  font-size: calc(13px / var(--board-zoom, 1));
+  font-weight: 400;
+  line-height: 1.25;
+  text-align: right;
+  white-space: normal;
+  pointer-events: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  -khtml-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+.undo-all-hint::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  box-sizing: border-box;
+  width: calc(var(--tail-width) * 0.7071067812);
+  height: calc(var(--tail-width) * 0.7071067812);
+  left: calc(100% + var(--hint-border) - var(--tail-right));
+  top: calc(100% + var(--hint-border));
+  translate: -50% -50%;
+  rotate: 45deg;
+  background: rgb(60, 53, 49);
+  border-right: var(--hint-border) solid #6a6a6a;
+  border-bottom: var(--hint-border) solid #6a6a6a;
+}
+.undo-all-hint[data-placement=below] {
+  transform-origin: calc(100% - var(--tail-right, 0px)) calc(-1 * var(--tail-height, 0px));
+}
+.undo-all-hint[data-placement=below]::after {
+  top: calc(-1 * var(--hint-border));
+  border-right: none;
+  border-bottom: none;
+  border-left: var(--hint-border) solid #6a6a6a;
+  border-top: var(--hint-border) solid #6a6a6a;
+}
+.undo-all-hint.undo-all-hint-attention {
+  animation: undo-all-hint-pop var(--undo-all-hint-pop-duration, 450ms) linear 1 backwards;
+}
+.undo-all-hint {
+  opacity: 0;
+  transition: opacity var(--undo-all-hint-fade-in, 150ms) ease-out;
+}
+.undo-all-hint.shown-undo-all-hint {
+  opacity: 0.85;
+}
+.undo-all-hint.leaving-undo-all-hint {
+  opacity: 0;
+  transition: opacity var(--undo-all-hint-fade-out, 250ms) ease-in;
+}
+
+@keyframes undo-all-hint-pop {
+  0% {
+    scale: 0.6;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  60% {
+    scale: 1.15;
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    scale: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .undo-all-hint.undo-all-hint-attention {
+    animation: none;
   }
 }
 .draft-controls-layer {
@@ -1107,7 +1196,7 @@ body .confirm-popover[data-placement=above] .confirm-popover-arrow {
   visibility: hidden;
 }
 
-html.nexo-saved-board-view #nexo-board .draft-controls-layer, html.nexo-saved-board-view #nexo-board .board-message-layer, html.nexo-saved-board-view #nexo-board .towers-layer .pending-tower {
+html.nexo-saved-board-view #nexo-board .draft-controls-layer, html.nexo-saved-board-view #nexo-board .board-message-layer, html.nexo-saved-board-view #nexo-board .board-hint-layer, html.nexo-saved-board-view #nexo-board .towers-layer .pending-tower {
   visibility: hidden;
 }
 html.nexo-saved-board-view #nexo-board .towers-layer .board-tower.being-replaced {

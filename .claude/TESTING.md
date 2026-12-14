@@ -991,3 +991,24 @@ Deploy `modules/js/Game.js` and `nexo.css`. No server change. Play a few turns s
 - [ ] Hover or tap the scoreboard or a side (the saved board view): the "+N" hides with the draft, no gap before "Discs", and comes back when it ends.
 - [ ] Narrow window and phone: "21+4 Discs" stays clear of the scores and the other player's label.
 - [ ] Your own count never shows a "+N"; the reserve tooltips always give the real count.
+
+## After M1: hold to undo all, easier to find
+
+Deploy `modules/js/Game.js` and `nexo.css`. No server change. **Run the hint checks first**: one hold that undoes everything marks the hold as learned on that browser, and the hint never shows again (by design). Before the hint checks, and again after any full hold, reset it in the console: `window[0].gameui.debug_resetUndoHint()` (the game runs in an iframe: `localStorage.removeItem()` typed in the console's top frame doesn't reach its flags, nor their copy in memory).
+
+- [ ] Draft 5 single-disc towers in a row, tap undo once: 4 remain, the buttons move to the 4th tower, and a dark grey speech bubble "You can hold to undo all" fades in directly above the undo button there (not at the old tower), drawn over the tower and every disc. Its tail is on its bottom right, pointing down, the tip just touching the undo button's top. It fades out and is gone 3.5s after it appeared.
+- [ ] Its look, next to the undo button's own tooltip (rest the mouse on the undo button in Chrome on a Mac): about the same dark grey fill and see-through, thin lighter grey border, regular-weight (not bold) text of the same size, the same small corner radius, a light shadow. Right-aligned text. Tell me which values to adjust if it is off.
+- [ ] No line or darker strip where the tail meets the bubble (look closely, desktop and phone): one shape, the border running around the tail, the board showing through bubble and tail alike, its shadow following the tail too.
+- [ ] As it appears it pops out of the tail's tip (small, clearly too big, then settling to its size, about half a second), and then stays still: no wiggle or tilt, nothing loops. With reduced motion (OS setting) it only fades in.
+- [ ] Tap or click anywhere within the first moment (under a second): it stays. Tap undo again quickly (towers still left): it stays and moves to the new undo button, tail on it. After a second, any press removes it.
+- [ ] The undo button near the board's left edge (draft along the left column): the bubble stays inside the board, shifted right, its tail still on the undo button. Middle and right edge: the bubble's right end is just past the button, the text running to the left.
+- [ ] Long translation (switch BGA's language to German, or another long one, if the string is translated): the text wraps onto a second line, right-aligned, the tail still on the button.
+- [ ] While it shows, rest the mouse on the scoreboard (the saved board view): the hint hides with the rest of the draft.
+- [ ] Draft 1 tower, tap undo: no hint (nothing left to undo).
+- [ ] With the hint showing for more than a second, tap or click anywhere (the board, the log, the undo button itself): it goes at once. Rotate the phone or resize the window: it goes.
+- [ ] More undo taps the same turn: no second hint. Next turn, an undo that leaves towers: it shows again, until it has shown 3 times on this device, then never.
+- [ ] Hold undo until everything goes, then on later turns: never a hint again (after a reload too). `window[0].gameui.debug_resetUndoHint()` brings it back.
+- [ ] Phone: its text about 12px on screen, readable, in BGA's font.
+- [ ] Hold the undo button (mouse, then a finger): exactly as before the hint work: after a quarter second the button grows and fills from the bottom, no ring or dark border around it; everything is undone as the fill reaches the top.
+- [ ] Let go halfway: the fill drains, the button shrinks back, nothing is undone. A quick tap still undoes one tower.
+- [ ] A long press on the undo button on a phone: no context menu, no text selected, no page scroll.

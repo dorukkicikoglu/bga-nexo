@@ -25,7 +25,9 @@ import { Game } from "./Game";
  * reverses from wherever it was), then goes. Sliding off is a pointermove outside both the button and its grown copy (the
  * button's pointerleave too, before the copy shows); release and cancel are listened for on the window, since the finger may
  * be over the copy, not the button. One undo button at a time: attach() takes the new one each time the board rebuilds its
- * controls, and drops any press (and copy) on the old one
+ * controls, and drops any press (and copy) on the old one.
+ * [BGA] A completed hold also marks the hold as learned (localStorage), which ends the "Hold to undo all" hint
+ * (BoardHandler.showUndoAllHint asks takeHintTurn)
  */
 export class UndoHoldHandler {
     private button: HTMLButtonElement | null = null;
@@ -36,6 +38,12 @@ export class UndoHoldHandler {
     private repositionFrame: number | null = null;
     private suppressClick: boolean = false; //the press was a cancelled or completed hold: its click is not a tap
     private clickSwallow: AbortController | null = null; //after a completed hold, until the click that follows the release
+    //[BGA] the "Hold to undo all" hint's bookkeeping, also kept in memory for when storage is off (private browsing): a hold that
+    //undid everything (learned) ends it for good, and it shows at most Game.UNDO_ALL_HINT_MAX_SHOWS times
+    private hintLearned: boolean = UndoHoldHandler.readStorage(UndoHoldHandler.HINT_LEARNED_STORAGE_KEY) === '1';
+    private hintShows: number = parseInt(UndoHoldHandler.readStorage(UndoHoldHandler.HINT_SHOWN_STORAGE_KEY) ?? '0') || 0;
+    private static readonly HINT_LEARNED_STORAGE_KEY = 'nexo.undoAllLearned';
+    private static readonly HINT_SHOWN_STORAGE_KEY = 'nexo.undoAllHintShown';
 
     constructor(private game: Game) {
     }
@@ -71,6 +79,46 @@ export class UndoHoldHandler {
         this.listeners = null;
         this.button = null;
         this.onHold = null;
+    }
+
+    //[BGA] asked by BoardHandler before it shows the "Hold to undo all" hint: false once learned or shown its last time; true
+    //counts this showing
+    public takeHintTurn(): boolean {
+        if(this.hintLearned || this.hintShows >= Game.UNDO_ALL_HINT_MAX_SHOWS)
+            return false;
+        this.hintShows++;
+        UndoHoldHandler.writeStorage(UndoHoldHandler.HINT_SHOWN_STORAGE_KEY, this.hintShows.toString());
+        return true;
+    }
+
+    private markHintLearned(): void {
+        this.hintLearned = true;
+        UndoHoldHandler.writeStorage(UndoHoldHandler.HINT_LEARNED_STORAGE_KEY, '1');
+    }
+
+    //[BGA] the hint as on a new device: not learned, never shown (storage and memory). Game.debug_resetUndoHint (console)
+    public resetHint(): void {
+        this.hintLearned = false;
+        this.hintShows = 0;
+        [UndoHoldHandler.HINT_LEARNED_STORAGE_KEY, UndoHoldHandler.HINT_SHOWN_STORAGE_KEY].forEach(key => {
+            try {
+                window.localStorage.removeItem(key);
+            } catch(error) {}
+        });
+    }
+
+    private static readStorage(key: string): string | null {
+        try {
+            return window.localStorage.getItem(key);
+        } catch(error) {
+            return null;
+        }
+    }
+
+    private static writeStorage(key: string, value: string): void {
+        try {
+            window.localStorage.setItem(key, value);
+        } catch(error) {} //storage off (private browsing): kept for this page only
     }
 
     //asked by the button's click listener: whether this click is a tap (undo the active tower), never one ending a hold
@@ -243,6 +291,7 @@ export class UndoHoldHandler {
         this.press.listeners.abort(); //full: sliding off no longer cancels, and the release does nothing more
         this.suppressClick = true;
         this.swallowNextClick(this.press.pointerID);
+        this.markHintLearned(); //[BGA] the hold has been found: no more "Hold to undo all" hint
         try {
             navigator.vibrate?.(Game.UNDO_HOLD_VIBRATION);
         } catch(error) {} //not every browser allows it

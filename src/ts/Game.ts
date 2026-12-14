@@ -62,6 +62,20 @@ export class Game {
     public static readonly UNDO_HOLD_PULSE_DURATION = 160; //the pulse once full, before the draft goes (none with animations off or reduced motion)
     public static readonly UNDO_HOLD_VIBRATION = 30; //ms of navigator.vibrate once full, where available
     public static readonly UNDO_HOLD_CLICK_SWALLOW_WINDOW = 500; //ms after a completed hold's release during which its click is swallowed
+    //[BGA] the "You can hold to undo all" hint (BoardHandler.showUndoAllHint) after an undo tap that leaves towers drafted: fades in, stays, fades
+    //out, gone UNDO_ALL_HINT_DURATION after it appeared (sooner on the next press anywhere, once it has shown for UNDO_ALL_HINT_DISMISS_GRACE).
+    //It pops in from its tail's tip (UNDO_ALL_HINT_POP_DURATION), nothing after. Shown at most once a turn and
+    //UNDO_ALL_HINT_MAX_SHOWS times on a device, never again once a hold has undone everything (UndoHoldHandler, localStorage)
+    public static readonly UNDO_ALL_HINT_DURATION = 3500;
+    public static readonly UNDO_ALL_HINT_DISMISS_GRACE = 800; //ms after it appears when a press doesn't dismiss it (and a rebuild of the controls moves it with the undo button)
+    public static readonly UNDO_ALL_HINT_POP_DURATION = 450; //from 0.6 to 1.15 then 1 ($undo-all-hint-pop-*), from the tail's tip
+    public static readonly UNDO_ALL_HINT_FADE_IN = 150;
+    public static readonly UNDO_ALL_HINT_FADE_OUT = 250;
+    public static readonly UNDO_ALL_HINT_MAX_SHOWS = 3;
+    public static readonly UNDO_ALL_HINT_TAIL_WIDTH = 12; //screen px: the speech bubble's tail, on its bottom right, its tip on the undo button's top
+    public static readonly UNDO_ALL_HINT_TAIL_HEIGHT = Game.UNDO_ALL_HINT_TAIL_WIDTH / 2; //a square turned 45deg (Game.scss): its tip half its diagonal out
+    public static readonly UNDO_ALL_HINT_TAIL_INSET = 14; //screen px from the bubble's right edge to the tail's centre, over the undo button's centre
+    public static readonly UNDO_ALL_HINT_EDGE_MARGIN = 6; //screen px kept between the hint and the board's edges
     //[BGA] a log row's towers jump on the board (LogHighlightHandler, BoardHandler.jumpTowers; the jump itself is CSS only, Game.scss:
     //$tower-jump-*): after hovering a row this long (skimming the log jumps nothing), this many jumps; a tap, once the mobile log
     //has closed (at most LOG_CLOSE_MAX_WAIT), this many
@@ -180,6 +194,7 @@ export class Game {
             debug_passAnim: (who: number | string) => this.debug_passAnim(who),
             debug_clearPassed: () => this.debug_clearPassed(),
             debug_towerWarning: (x?: number, y?: number) => this.debug_towerWarning(x, y),
+            debug_resetUndoHint: () => this.debug_resetUndoHint(),
         });
 
         if(gamedatas.hasOwnProperty('endGameScoring'))
@@ -656,6 +671,15 @@ export class Game {
         }
         tower.click();
         console.log(`debug_towerWarning: clicked ${tower.getAttribute('data-x')} ${tower.getAttribute('data-y')}`);
+    }
+
+    //client-only console helper: the "Hold to undo all" hint as on a new device (not learned, never shown: localStorage in the
+    //game's own frame and the copy in memory) and not yet shown this turn: window[0].gameui.debug_resetUndoHint(). Clearing
+    //localStorage from the console's top frame reaches neither
+    public debug_resetUndoHint(): void {
+        this.boardHandler.resetUndoAllHint();
+        this.placeTowers.resetUndoAllHintTurn();
+        console.log('debug_resetUndoHint: the hint will show on the next undo tap that leaves towers drafted');
     }
 
     private async notif_displayEndGameScoring(args: DisplayEndGameScoringArgs) {

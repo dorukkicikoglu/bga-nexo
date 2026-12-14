@@ -156,7 +156,9 @@ class BoardRules {
  * reverses from wherever it was), then goes. Sliding off is a pointermove outside both the button and its grown copy (the
  * button's pointerleave too, before the copy shows); release and cancel are listened for on the window, since the finger may
  * be over the copy, not the button. One undo button at a time: attach() takes the new one each time the board rebuilds its
- * controls, and drops any press (and copy) on the old one
+ * controls, and drops any press (and copy) on the old one.
+ * [BGA] A completed hold also marks the hold as learned (localStorage), which ends the "Hold to undo all" hint
+ * (BoardHandler.showUndoAllHint asks takeHintTurn)
  */
 class UndoHoldHandler {
     constructor(game) {
@@ -169,6 +171,10 @@ class UndoHoldHandler {
         this.repositionFrame = null;
         this.suppressClick = false; //the press was a cancelled or completed hold: its click is not a tap
         this.clickSwallow = null; //after a completed hold, until the click that follows the release
+        //[BGA] the "Hold to undo all" hint's bookkeeping, also kept in memory for when storage is off (private browsing): a hold that
+        //undid everything (learned) ends it for good, and it shows at most Game.UNDO_ALL_HINT_MAX_SHOWS times
+        this.hintLearned = UndoHoldHandler.readStorage(UndoHoldHandler.HINT_LEARNED_STORAGE_KEY) === '1';
+        this.hintShows = parseInt(UndoHoldHandler.readStorage(UndoHoldHandler.HINT_SHOWN_STORAGE_KEY) ?? '0') || 0;
     }
     //the undo button just built; onHold takes the whole draft back
     attach(button, onHold) {
@@ -199,6 +205,44 @@ class UndoHoldHandler {
         this.listeners = null;
         this.button = null;
         this.onHold = null;
+    }
+    //[BGA] asked by BoardHandler before it shows the "Hold to undo all" hint: false once learned or shown its last time; true
+    //counts this showing
+    takeHintTurn() {
+        if (this.hintLearned || this.hintShows >= Game.UNDO_ALL_HINT_MAX_SHOWS)
+            return false;
+        this.hintShows++;
+        UndoHoldHandler.writeStorage(UndoHoldHandler.HINT_SHOWN_STORAGE_KEY, this.hintShows.toString());
+        return true;
+    }
+    markHintLearned() {
+        this.hintLearned = true;
+        UndoHoldHandler.writeStorage(UndoHoldHandler.HINT_LEARNED_STORAGE_KEY, '1');
+    }
+    //[BGA] the hint as on a new device: not learned, never shown (storage and memory). Game.debug_resetUndoHint (console)
+    resetHint() {
+        this.hintLearned = false;
+        this.hintShows = 0;
+        [UndoHoldHandler.HINT_LEARNED_STORAGE_KEY, UndoHoldHandler.HINT_SHOWN_STORAGE_KEY].forEach(key => {
+            try {
+                window.localStorage.removeItem(key);
+            }
+            catch (error) { }
+        });
+    }
+    static readStorage(key) {
+        try {
+            return window.localStorage.getItem(key);
+        }
+        catch (error) {
+            return null;
+        }
+    }
+    static writeStorage(key, value) {
+        try {
+            window.localStorage.setItem(key, value);
+        }
+        catch (error) { } //storage off (private browsing): kept for this page only
     }
     //asked by the button's click listener: whether this click is a tap (undo the active tower), never one ending a hold
     isTap() {
@@ -358,6 +402,7 @@ class UndoHoldHandler {
         this.press.listeners.abort(); //full: sliding off no longer cancels, and the release does nothing more
         this.suppressClick = true;
         this.swallowNextClick(this.press.pointerID);
+        this.markHintLearned(); //[BGA] the hold has been found: no more "Hold to undo all" hint
         try {
             navigator.vibrate?.(Game.UNDO_HOLD_VIBRATION);
         }
@@ -400,6 +445,8 @@ class UndoHoldHandler {
         window.addEventListener('pointercancel', onRelease, { capture: true, signal: swallow.signal });
     }
 }
+UndoHoldHandler.HINT_LEARNED_STORAGE_KEY = 'nexo.undoAllLearned';
+UndoHoldHandler.HINT_SHOWN_STORAGE_KEY = 'nexo.undoAllHintShown';
 
 /**
  *------
@@ -429,6 +476,8 @@ class BoardHandler {
     constructor(game, towers) {
         this.game = game;
         this.towerMessage = null; //the bubble over a warning tower (showTowerWarning), one at a time
+        this.undoAllHint = null; //[BGA] "Hold to undo all" (showUndoAllHint)
+        this.undoAllHintFrame = null; //[BGA] that hint, decided, waiting for the frame that builds it
         this.fitFrame = 0; //the one pending fit (requestFit), 0 when none
         //what the spot size was last computed from (fitToViewport): the room for the column, in the board's own px, and its spans in spots
         this.fittedRoom = null;
@@ -471,6 +520,7 @@ class BoardHandler {
                 <div class="towers-layer"></div>
                 <div class="draft-controls-layer"></div>
                 <div class="board-message-layer"></div>
+                <div class="board-hint-layer"></div>
             </div>
         `;
         this.layerElement = this.boardElement.querySelector('.board-layer');
@@ -478,6 +528,7 @@ class BoardHandler {
         this.towersLayer = this.boardElement.querySelector('.towers-layer');
         this.controlsLayer = this.boardElement.querySelector('.draft-controls-layer');
         this.messageLayer = this.boardElement.querySelector('.board-message-layer');
+        this.hintLayer = this.boardElement.querySelector('.board-hint-layer');
         for (const tower of towers)
             this.addBoardTower(tower);
         this.fitToViewport();
@@ -1072,6 +1123,17 @@ class BoardHandler {
     //gets there (not on a render that was already full, nor with animations off or reduced motion)
     renderPendingControls() {
         this.undoHoldHandler.detach(); //a press on the old undo button ends with nothing undone
+        //[BGA] a hint already showing: its undo button is about to go (or move), so it goes too, unless it appeared less than
+        //UNDO_ALL_HINT_DISMISS_GRACE ago: then it follows the new undo button (a quick follow-up tap doesn't take it away before it
+        //is seen). One still waiting for its frame (showUndoAllHint) takes the new button anyway
+        const keepHint = !!this.undoAllHint && performance.now() - this.undoAllHint.shownAt < Game.UNDO_ALL_HINT_DISMISS_GRACE;
+        if (!keepHint)
+            this.hideUndoAllHint();
+        this.buildPendingControls();
+        if (keepHint)
+            this.followUndoAllHint();
+    }
+    buildPendingControls() {
         this.controlsLayer.innerHTML = '';
         const draft = this.draft;
         const full = !!draft && draft.discsThisTurn > 0 && draft.discsUsed >= draft.discsThisTurn;
@@ -1258,6 +1320,125 @@ class BoardHandler {
             window.setTimeout(() => this.clearTowerMessage(message), Game.TOWER_MESSAGE_FADE_IN + Game.TOWER_MESSAGE_HOLD + Game.TOWER_MESSAGE_FADE_OUT),
         ];
         this.towerMessage = { element: message, timers: timers };
+    }
+    /**
+     * [BGA] "You can hold to undo all", a small dark speech bubble on the undo button (PlaceTowers, after an undo tap that leaves
+     * towers drafted), so a player who never hovers (no tooltip on a phone) finds the hold. Directly above the button, its tail on
+     * its bottom right pointing down at the button, the tip on the button's top (placeUndoAllHint). In its own layer, the board
+     * layer's last (.board-hint-layer, over every tower, the draft's controls and the tower bubble: it may cover the tower above the
+     * buttons), so in the layer's px, under BGA's zoom like the tower bubble. Decided now (an undo button, not disabled, not the
+     * saved board view, and UndoHoldHandler.takeHintTurn(): not learned, shown fewer than UNDO_ALL_HINT_MAX_SHOWS times), built on
+     * the next frame, once the undo's own rebuild has put the buttons on their tower and laid them out, by whichever undo button is
+     * there then: so that rebuild never hides it. Fades in, gone UNDO_ALL_HINT_DURATION later, at once on the next press anywhere,
+     * a resize, or a later rebuild of the controls (renderPendingControls: the button goes or moves). Returns whether it will show
+     */
+    showUndoAllHint() {
+        this.hideUndoAllHint();
+        const undoButton = this.controlsLayer.querySelector('.pending-undo-button');
+        if (!undoButton || undoButton.disabled || BoardHandler.isShowingSavedBoard() || this.undoAllHintFrame !== null || !this.undoHoldHandler.takeHintTurn())
+            return false;
+        this.undoAllHintFrame = requestAnimationFrame(() => {
+            this.undoAllHintFrame = null;
+            this.createUndoAllHint();
+        });
+        return true;
+    }
+    createUndoAllHint() {
+        const undoButton = this.controlsLayer.querySelector('.pending-undo-button');
+        if (!undoButton || BoardHandler.isShowingSavedBoard()) //the draft ended (or the saved board view started) meanwhile
+            return;
+        this.hideUndoAllHint();
+        const hint = document.createElement('div');
+        hint.className = 'undo-all-hint';
+        hint.setAttribute('role', 'status');
+        hint.textContent = _('You can hold to undo all');
+        hint.style.setProperty('--undo-all-hint-fade-in', `${Game.UNDO_ALL_HINT_FADE_IN}ms`);
+        hint.style.setProperty('--undo-all-hint-fade-out', `${Game.UNDO_ALL_HINT_FADE_OUT}ms`);
+        hint.style.setProperty('--undo-all-hint-pop-duration', `${Game.UNDO_ALL_HINT_POP_DURATION}ms`);
+        hint.style.visibility = 'hidden'; //measured first, then placed
+        this.hintLayer.appendChild(hint);
+        this.placeUndoAllHint(hint, undoButton);
+        hint.style.visibility = '';
+        //the fade in: a transition from the opacity 0 it starts at (Game.scss), so that 0 is flushed as its style first, then the class
+        void getComputedStyle(hint).opacity;
+        hint.classList.add('shown-undo-all-hint');
+        //the attention: it pops in from its tail's tip (Game.scss, scale only, nothing with reduced motion: the fade alone). A one-shot
+        //class, removed once the pop has played
+        const timers = [];
+        if (this.game.bga.gameui.bgaAnimationsActive()) {
+            hint.classList.add('undo-all-hint-attention');
+            const endAttention = () => hint.classList.remove('undo-all-hint-attention');
+            hint.addEventListener('animationend', (event) => {
+                if (event.animationName === 'undo-all-hint-pop')
+                    endAttention();
+            });
+            timers.push(window.setTimeout(endAttention, Game.UNDO_ALL_HINT_POP_DURATION + 200)); //in case no animationend comes
+        }
+        const shownAt = performance.now();
+        const listeners = new AbortController();
+        document.addEventListener('pointerdown', () => {
+            if (performance.now() - shownAt >= Game.UNDO_ALL_HINT_DISMISS_GRACE)
+                this.hideUndoAllHint(hint);
+        }, { capture: true, passive: true, signal: listeners.signal });
+        window.addEventListener('resize', () => this.hideUndoAllHint(hint), { signal: listeners.signal });
+        const fadeOutAt = Math.max(Game.UNDO_ALL_HINT_FADE_IN, Game.UNDO_ALL_HINT_DURATION - Game.UNDO_ALL_HINT_FADE_OUT);
+        timers.push(window.setTimeout(() => hint.classList.add('leaving-undo-all-hint'), fadeOutAt), window.setTimeout(() => this.hideUndoAllHint(hint), fadeOutAt + Game.UNDO_ALL_HINT_FADE_OUT));
+        this.undoAllHint = { element: hint, shownAt: shownAt, timers: timers, listeners: listeners };
+    }
+    //[BGA] the controls were rebuilt during the hint's first moments (renderPendingControls): it moves to the new undo button, or
+    //goes when there is none (nothing drafted any more) or it can't be pressed
+    followUndoAllHint() {
+        const hint = this.undoAllHint?.element;
+        const undoButton = this.controlsLayer.querySelector('.pending-undo-button');
+        if (!hint)
+            return;
+        if (!undoButton || undoButton.disabled)
+            this.hideUndoAllHint();
+        else
+            this.placeUndoAllHint(hint, undoButton);
+    }
+    //[BGA] the hint as on a new device (UndoHoldHandler.resetHint): Game.debug_resetUndoHint (console)
+    resetUndoAllHint() { this.undoHoldHandler.resetHint(); }
+    //the hint's place, in screen px (every rect through Game.getScreenRect), then in the layer's px. Anchored by its right edge: the
+    //tail's centre UNDO_ALL_HINT_TAIL_INSET in from it, over the undo button's centre, so a longer translation grows to the left (and
+    //wraps, right-aligned, past $undo-all-hint-max-width). Kept UNDO_ALL_HINT_EDGE_MARGIN inside the board, shifted right at its left
+    //edge (left at its right edge), the tail moving along it to keep pointing at the button, never into a rounded corner. Above the
+    //button, the tail's tip on its top; under it, the tail pointing up at its bottom, only when above would leave the board's grid
+    //area (under its top band, where the avatars and reserves are drawn over it)
+    placeUndoAllHint(hint, undoButton) {
+        const zoom = parseFloat(this.boardElement.style.getPropertyValue('--board-zoom')) || 1;
+        const layerRect = Game.getScreenRect(this.layerElement);
+        const boardRect = Game.getScreenRect(this.boardElement);
+        const boardStyle = getComputedStyle(this.boardElement);
+        const gridTop = boardRect.top + ((parseFloat(boardStyle.borderTopWidth) || 0) + (parseFloat(boardStyle.paddingTop) || 0)) * zoom;
+        const undoRect = Game.getScreenRect(undoButton);
+        const tailWidth = Game.UNDO_ALL_HINT_TAIL_WIDTH, tailHeight = Game.UNDO_ALL_HINT_TAIL_HEIGHT;
+        hint.style.setProperty('--tail-width', `${tailWidth / zoom}px`);
+        hint.style.setProperty('--tail-height', `${tailHeight / zoom}px`);
+        //its box, the tail (outside it) excluded: from its computed size (CSS px, times the board's zoom), never its rect, which its
+        //pop (scale) would change when it follows the undo button mid-animation
+        const hintStyle = getComputedStyle(hint);
+        const width = (parseFloat(hintStyle.width) || 0) * zoom, height = (parseFloat(hintStyle.height) || 0) * zoom;
+        const margin = Game.UNDO_ALL_HINT_EDGE_MARGIN;
+        const undoCenterX = (undoRect.left + undoRect.right) / 2;
+        const left = Math.max(boardRect.left + margin, Math.min(undoCenterX + Game.UNDO_ALL_HINT_TAIL_INSET - width, boardRect.right - margin - width));
+        const corner = (parseFloat(hintStyle.borderBottomRightRadius) || 0) * zoom + tailWidth / 2;
+        const tailRight = Math.min(Math.max(left + width - undoCenterX, corner), Math.max(corner, width - corner)); //from the pill's right edge to the tail's centre
+        const above = undoRect.top - tailHeight - height >= gridTop + margin;
+        const top = above ? undoRect.top - tailHeight - height : undoRect.bottom + tailHeight;
+        hint.setAttribute('data-placement', above ? 'above' : 'below');
+        hint.style.setProperty('--tail-right', `${tailRight / zoom}px`);
+        hint.style.left = `${(left - layerRect.left) / zoom}px`;
+        hint.style.top = `${(top - layerRect.top) / zoom}px`;
+    }
+    //removes the hint at once (only `hint` when given, so an old timer or listener never removes a newer one)
+    hideUndoAllHint(hint = null) {
+        if (!this.undoAllHint || (hint && this.undoAllHint.element !== hint))
+            return;
+        this.undoAllHint.timers.forEach(timer => window.clearTimeout(timer));
+        this.undoAllHint.listeners.abort();
+        this.undoAllHint.element.remove();
+        this.undoAllHint = null;
     }
     //removes the bubble at once (only `message` when given, so an old timer never removes a newer one)
     clearTowerMessage(message = null) {
@@ -1530,6 +1711,7 @@ class PlaceTowers {
         this.clickHistory = []; //the drafted towers in the order last clicked, each once: the last one is active (gold ring, buttons)
         this.drafting = false;
         this.confirming = false; //the turn is on its way to the server
+        this.undoAllHintShown = false; //[BGA] "Hold to undo all", at most once a turn (undoClicked)
     }
     /**
      * This method is called each time we are entering the game state. You can use this method to perform some user interface changes at this moment.
@@ -1542,6 +1724,7 @@ class PlaceTowers {
         this.clickHistory = [];
         this.drafting = isCurrentPlayerActive;
         this.confirming = false;
+        this.undoAllHintShown = false;
         if (!isCurrentPlayerActive) { //they can't see the draft: every icon stays full
             const activePlayerID = this.bga.players.getActivePlayerId() ?? 0;
             this.bga.statusBar.setTitle(_('${actplayer} must place up to ${discs}'), { discs: this.getDiscIconsHTML(this.game.getDiscColor(activePlayerID), args.discsThisTurn ?? 1, 0) });
@@ -1686,11 +1869,19 @@ class PlaceTowers {
         if (messageHTML !== null)
             this.game.boardHandler.showTowerWarning(spot, messageHTML);
     }
-    //called by BoardHandler: the active tower's undo button (never also a click on its spot)
+    //called by BoardHandler: the active tower's undo button (never also a click on its spot). [BGA] An undo tap that leaves
+    //something drafted (so an undo button shows on another tower) shows "You can hold to undo all" on that button, once the undo has
+    //rebuilt the controls (BoardHandler.showUndoAllHint, which also knows whether it has been learned or shown enough), at most
+    //once a turn
     undoClicked(spot) {
-        if (this.canDraft() && this.getPendingAt(spot))
-            this.removePending(spot);
+        if (!this.canDraft() || !this.getPendingAt(spot))
+            return;
+        this.removePending(spot); //rebuilds the controls: the undo button is now on the tower clicked before
+        if (this.pending.length > 0 && !this.undoAllHintShown)
+            this.undoAllHintShown = this.game.boardHandler.showUndoAllHint();
     }
+    //[BGA] the hint may show again this turn (Game.debug_resetUndoHint, console)
+    resetUndoAllHintTurn() { this.undoAllHintShown = false; }
     //[BGA] called by BoardHandler: the undo button held (UndoHoldHandler), every drafted tower taken back at once, as if undone
     //one by one (the history, badges, gold ring, confirm ring and "Confirm anyway?" go, the board's centre is freed). Client only
     undoAllClicked() {
@@ -3609,6 +3800,7 @@ class Game {
             debug_passAnim: (who) => this.debug_passAnim(who),
             debug_clearPassed: () => this.debug_clearPassed(),
             debug_towerWarning: (x, y) => this.debug_towerWarning(x, y),
+            debug_resetUndoHint: () => this.debug_resetUndoHint(),
         });
         if (gamedatas.hasOwnProperty('endGameScoring'))
             this.endGameScoringHandler.displayEndGameScore(gamedatas.endGameScoring);
@@ -4032,6 +4224,14 @@ class Game {
         tower.click();
         console.log(`debug_towerWarning: clicked ${tower.getAttribute('data-x')} ${tower.getAttribute('data-y')}`);
     }
+    //client-only console helper: the "Hold to undo all" hint as on a new device (not learned, never shown: localStorage in the
+    //game's own frame and the copy in memory) and not yet shown this turn: window[0].gameui.debug_resetUndoHint(). Clearing
+    //localStorage from the console's top frame reaches neither
+    debug_resetUndoHint() {
+        this.boardHandler.resetUndoAllHint();
+        this.placeTowers.resetUndoAllHintTurn();
+        console.log('debug_resetUndoHint: the hint will show on the next undo tap that leaves towers drafted');
+    }
     async notif_displayEndGameScoring(args) {
         this.endGameScoringHandler.displayEndGameScore(args.endGameScoring);
     }
@@ -4063,6 +4263,20 @@ Game.UNDO_HOLD_DRAIN_DURATION = 150; //ms of a cancelled hold's drain and shrink
 Game.UNDO_HOLD_PULSE_DURATION = 160; //the pulse once full, before the draft goes (none with animations off or reduced motion)
 Game.UNDO_HOLD_VIBRATION = 30; //ms of navigator.vibrate once full, where available
 Game.UNDO_HOLD_CLICK_SWALLOW_WINDOW = 500; //ms after a completed hold's release during which its click is swallowed
+//[BGA] the "You can hold to undo all" hint (BoardHandler.showUndoAllHint) after an undo tap that leaves towers drafted: fades in, stays, fades
+//out, gone UNDO_ALL_HINT_DURATION after it appeared (sooner on the next press anywhere, once it has shown for UNDO_ALL_HINT_DISMISS_GRACE).
+//It pops in from its tail's tip (UNDO_ALL_HINT_POP_DURATION), nothing after. Shown at most once a turn and
+//UNDO_ALL_HINT_MAX_SHOWS times on a device, never again once a hold has undone everything (UndoHoldHandler, localStorage)
+Game.UNDO_ALL_HINT_DURATION = 3500;
+Game.UNDO_ALL_HINT_DISMISS_GRACE = 800; //ms after it appears when a press doesn't dismiss it (and a rebuild of the controls moves it with the undo button)
+Game.UNDO_ALL_HINT_POP_DURATION = 450; //from 0.6 to 1.15 then 1 ($undo-all-hint-pop-*), from the tail's tip
+Game.UNDO_ALL_HINT_FADE_IN = 150;
+Game.UNDO_ALL_HINT_FADE_OUT = 250;
+Game.UNDO_ALL_HINT_MAX_SHOWS = 3;
+Game.UNDO_ALL_HINT_TAIL_WIDTH = 12; //screen px: the speech bubble's tail, on its bottom right, its tip on the undo button's top
+Game.UNDO_ALL_HINT_TAIL_HEIGHT = Game.UNDO_ALL_HINT_TAIL_WIDTH / 2; //a square turned 45deg (Game.scss): its tip half its diagonal out
+Game.UNDO_ALL_HINT_TAIL_INSET = 14; //screen px from the bubble's right edge to the tail's centre, over the undo button's centre
+Game.UNDO_ALL_HINT_EDGE_MARGIN = 6; //screen px kept between the hint and the board's edges
 //[BGA] a log row's towers jump on the board (LogHighlightHandler, BoardHandler.jumpTowers; the jump itself is CSS only, Game.scss:
 //$tower-jump-*): after hovering a row this long (skimming the log jumps nothing), this many jumps; a tap, once the mobile log
 //has closed (at most LOG_CLOSE_MAX_WAIT), this many

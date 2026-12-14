@@ -328,6 +328,29 @@ $pending-confirm-ring-pop-scale: 1.1;
 $pending-confirm-pulse-scale: 1.14; //the one pulse when every disc is drafted
 $pending-confirm-pulse-duration: 0.45s;
 $draft-controls-z-index: 2000; //over every tower (1000 + its row)
+//[BGA] "You can hold to undo all" (BoardHandler.showUndoAllHint): a small dark speech bubble on the undo button after an undo tap that
+//leaves towers drafted. [BGA] Styled like the undo button's own tooltip ("Tap: undo this tower. Hold: undo all"), which is the browser's
+//native title tooltip (drawn by the OS, no style of ours to share): fixed values that look like it on Chrome / macOS (dark mode), a dark
+//grey translucent fill, a thin lighter grey border, regular text. Its radius and shadow differ from BGA's ($bga-tooltip-radius, -shadow):
+//see CLAUDE.md > BGA-style message boxes. Every layer inside it is opaque; the transparency is applied once, to the whole bubble
+//($undo-all-hint-opacity, its opacity), so the tail and the bubble overlap with no darker joint. Screen px (divided by --board-zoom); BGA's
+//font (inherited); its tail's sizes and its timings Game.UNDO_ALL_HINT_*
+$undo-all-hint-background: rgb(60, 53, 49);
+$undo-all-hint-opacity: 0.85;
+$undo-all-hint-border-color: #6a6a6a;
+$undo-all-hint-color: #f2f2f2;
+$undo-all-hint-font-size: 13px;
+$undo-all-hint-font-weight: 400;
+$undo-all-hint-line-height: 1.25;
+$undo-all-hint-padding-y: 3px;
+$undo-all-hint-padding-x: 8px;
+$undo-all-hint-radius: 5px;
+$undo-all-hint-shadow: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3)); //a filter, so it follows the bubble and its tail as one outline
+$undo-all-hint-max-width: 180px; //past it, a longer translation wraps (right-aligned)
+$undo-all-hint-pop-from-scale: 0.6; //its pop (Game.UNDO_ALL_HINT_POP_DURATION): from this, past the peak, back to 1, around the tail's tip
+$undo-all-hint-pop-peak-scale: 1.15;
+$undo-all-hint-pop-peak-at: 60%; //then it settles to 1 and stays: no undershoot, nothing after (a wiggle 0.6s later was tried and removed, 2026-12-14)
+$undo-all-hint-z-index: 2200; //its layer, the board's last: over every tower, the draft's controls ($draft-controls-z-index) and the tower bubble ($tower-message-z-index)
 //[BGA] a tower clicked but not draftable (BoardHandler.showTowerWarning: my own, or an enemy tower too high for the discs left): a short shake
 //(the translate property, a one-shot class; none with reduced motion) and a speech bubble over it, the "Confirm anyway?"
 //card's look (below). The bubble lives in the board, which BGA scales down on a phone: its sizes are screen px, divided
@@ -357,6 +380,9 @@ $bga-tooltip-border-color: #7eabcd; //rgb(126, 171, 205)
 $bga-tooltip-background: #ffffff;
 $bga-tooltip-radius: 4px; //BGA's measured 3px, rounded up by choice
 $bga-tooltip-shadow: 0 5px 10px rgb(173, 173, 173);
+//the same shadow as a filter, for a box with a pointer drawn in one piece (the "You can hold to undo all" hint): it follows the whole
+//outline. A drop-shadow's blur is a standard deviation, half a box-shadow's blur radius (checked headless: within 1/255 of the box-shadow)
+$bga-tooltip-drop-shadow: drop-shadow(list.nth($bga-tooltip-shadow, 1) list.nth($bga-tooltip-shadow, 2) math.div(list.nth($bga-tooltip-shadow, 3), 2) list.nth($bga-tooltip-shadow, 4));
 //buttons in our message boxes are BGA's own (.bgabutton): secondary .bgabutton_gray as it is, primary .bgabutton_blue with only
 //its colours made green, the board's confirm green. Provisional until BGA's blue is read on a live table (its hover and pressed
 //states, whether it is a gradient)
@@ -876,7 +902,7 @@ html.hide-stack-heights-desktop body:not(.mobile_version) .tower-height-number{ 
 #nexo-board{ --board-edge-padding: #{$board-edge-padding}; }
 .mobile_version #nexo-board{ --board-edge-padding: #{$board-edge-mobile-padding}; }
 .board-layer{ position: absolute; left: 0px; top: calc(var(--cell-size) * #{$board-top-band-ratio}); width: 0px; height: 0px; }
-.spots-layer, .towers-layer, .draft-controls-layer, .board-message-layer{ position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; }
+.spots-layer, .towers-layer, .draft-controls-layer, .board-message-layer, .board-hint-layer{ position: absolute; left: 0px; top: 0px; width: 0px; height: 0px; }
 
 //one spot's box, from its board coordinates
 @mixin board-place(){ position: absolute; left: calc(var(--x) * var(--cell-size)); top: calc(var(--y) * var(--cell-size)); width: var(--cell-size); height: var(--cell-size); }
@@ -1023,6 +1049,46 @@ html.hide-stack-heights-desktop body:not(.mobile_version) .tower-height-number{ 
     &[data-placement="below"] .tower-message-arrow{ top: 0%; border-right: none; border-bottom: none; border-left: inherit; border-top: inherit; }
 }
 @keyframes tower-message-in{ from{ opacity: 0; } }
+//[BGA] "You can hold to undo all" (BoardHandler.createUndoAllHint, placed inline in the layer's px by placeUndoAllHint): a dark speech
+//bubble in its own layer, the board layer's last, over everything on the board (it may cover the tower above the buttons), never taking
+//a click. Its text right-aligned (it is anchored by its right edge, where the tail is), wrapping past $undo-all-hint-max-width. The tail,
+//its ::after, a square turned 45deg (our arrows' shape), its centre on the bubble's bottom edge --tail-right from its right edge, its two
+//outer sides bordered, pointing down at the undo button (up, data-placement="below": its centre on the top edge, the other two sides
+//bordered). z-index -1 inside the bubble (a stacking context: its opacity and filter): over the bubble's background and border, so its
+//opaque fill hides the border across the joint, under the text. Fades in by a transition: it starts at opacity 0, .shown-undo-all-hint
+//(added once that 0 is its style) brings it to $undo-all-hint-opacity; .leaving-undo-all-hint fades it out. Meanwhile the one-shot
+//.undo-all-hint-attention pops it in from the tail's tip, once (scale only, around the tip; none with reduced motion, the fade alone)
+.board-hint-layer{ z-index: $undo-all-hint-z-index; pointer-events: none; }
+.undo-all-hint{ position: absolute; box-sizing: border-box; width: max-content;
+    max-width: min(calc(#{$undo-all-hint-max-width} / var(--board-zoom, 1)), calc(var(--board-size) * var(--cell-size) - #{2 * $tower-message-gap} / var(--board-zoom, 1)));
+    padding: calc(#{$undo-all-hint-padding-y} / var(--board-zoom, 1)) calc(#{$undo-all-hint-padding-x} / var(--board-zoom, 1));
+    --hint-border: calc(#{$bga-tooltip-border-width} / var(--board-zoom, 1));
+    border: var(--hint-border) solid $undo-all-hint-border-color; border-radius: calc(#{$undo-all-hint-radius} / var(--board-zoom, 1)); filter: $undo-all-hint-shadow;
+    background: $undo-all-hint-background; color: $undo-all-hint-color;
+    transform-origin: calc(100% - var(--tail-right, 0px)) calc(100% + var(--tail-height, 0px)); //the tail's tip
+    font-size: calc(#{$undo-all-hint-font-size} / var(--board-zoom, 1)); font-weight: $undo-all-hint-font-weight; line-height: $undo-all-hint-line-height; text-align: right; white-space: normal;
+    pointer-events: none; @include non-selectable();
+    //from the padding box: its centre on the border box's bottom edge, --tail-right in from its right edge. Its diagonal is --tail-width,
+    //so its tip is half that (--tail-height) under the edge
+    &::after{ content: ""; position: absolute; z-index: -1; box-sizing: border-box;
+        width: calc(var(--tail-width) * #{math.div(1, math.sqrt(2))}); height: calc(var(--tail-width) * #{math.div(1, math.sqrt(2))});
+        left: calc(100% + var(--hint-border) - var(--tail-right)); top: calc(100% + var(--hint-border)); translate: -50% -50%; rotate: 45deg;
+        background: $undo-all-hint-background; border-right: var(--hint-border) solid $undo-all-hint-border-color; border-bottom: var(--hint-border) solid $undo-all-hint-border-color; }
+    &[data-placement="below"]{ transform-origin: calc(100% - var(--tail-right, 0px)) calc(-1 * var(--tail-height, 0px)); }
+    &[data-placement="below"]::after{ top: calc(-1 * var(--hint-border)); border-right: none; border-bottom: none;
+        border-left: var(--hint-border) solid $undo-all-hint-border-color; border-top: var(--hint-border) solid $undo-all-hint-border-color; }
+    &.undo-all-hint-attention{ animation: undo-all-hint-pop var(--undo-all-hint-pop-duration, 450ms) linear 1 backwards; }
+    opacity: 0; transition: opacity var(--undo-all-hint-fade-in, 150ms) ease-out;
+    &.shown-undo-all-hint{ opacity: $undo-all-hint-opacity; }
+    &.leaving-undo-all-hint{ opacity: 0; transition: opacity var(--undo-all-hint-fade-out, 250ms) ease-in; }
+}
+//ease-out-back: fast out of the tail, past full size, then settling
+@keyframes undo-all-hint-pop{
+    0%{ scale: $undo-all-hint-pop-from-scale; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+    #{$undo-all-hint-pop-peak-at}{ scale: $undo-all-hint-pop-peak-scale; animation-timing-function: ease-in-out; }
+    100%{ scale: 1; }
+}
+@media (prefers-reduced-motion: reduce){ .undo-all-hint.undo-all-hint-attention{ animation: none; } }
 
 //each drafted tower's count badge and buttons (BoardHandler.renderPendingControls), in their own layer over every tower so the
 //buttons, which hang into the row below, are never under a tower. A click on the badge goes to the drafted tower under it
@@ -1234,7 +1300,7 @@ body .confirm-popover{ position: fixed; left: 0px; top: 0px; z-index: $confirm-p
 //nothing moves), a replaced tower shows at its full strength again, the status bar's icons show full and the scoreboard's
 //"would be" scores hide. The class gone, the draft shows exactly as it was
 html.nexo-saved-board-view{
-    #nexo-board .draft-controls-layer, #nexo-board .board-message-layer, #nexo-board .towers-layer .pending-tower{ visibility: hidden; }
+    #nexo-board .draft-controls-layer, #nexo-board .board-message-layer, #nexo-board .board-hint-layer, #nexo-board .towers-layer .pending-tower{ visibility: hidden; }
     #nexo-board .towers-layer .board-tower.being-replaced{ opacity: 1; }
     .nexo-tower.status-disc.used-status-disc{ opacity: 1; }
     #nexo-top-bar .top-bar-score-preview{ visibility: hidden; }

@@ -37,6 +37,7 @@ export class PlaceTowers {
     private clickHistory: NexoSpot[] = []; //the drafted towers in the order last clicked, each once: the last one is active (gold ring, buttons)
     private drafting: boolean = false;
     private confirming: boolean = false; //the turn is on its way to the server
+    private undoAllHintShown: boolean = false; //[BGA] "Hold to undo all", at most once a turn (undoClicked)
 
     constructor(private game: Game, private bga: Bga<NexoPlayer, NexoGamedatas>) {
     }
@@ -52,6 +53,7 @@ export class PlaceTowers {
         this.clickHistory = [];
         this.drafting = isCurrentPlayerActive;
         this.confirming = false;
+        this.undoAllHintShown = false;
 
         if(!isCurrentPlayerActive){ //they can't see the draft: every icon stays full
             const activePlayerID = this.bga.players.getActivePlayerId() ?? 0;
@@ -219,11 +221,20 @@ export class PlaceTowers {
             this.game.boardHandler.showTowerWarning(spot, messageHTML);
     }
 
-    //called by BoardHandler: the active tower's undo button (never also a click on its spot)
+    //called by BoardHandler: the active tower's undo button (never also a click on its spot). [BGA] An undo tap that leaves
+    //something drafted (so an undo button shows on another tower) shows "You can hold to undo all" on that button, once the undo has
+    //rebuilt the controls (BoardHandler.showUndoAllHint, which also knows whether it has been learned or shown enough), at most
+    //once a turn
     private undoClicked(spot: NexoSpot): void {
-        if(this.canDraft() && this.getPendingAt(spot))
-            this.removePending(spot);
+        if(!this.canDraft() || !this.getPendingAt(spot))
+            return;
+        this.removePending(spot); //rebuilds the controls: the undo button is now on the tower clicked before
+        if(this.pending.length > 0 && !this.undoAllHintShown)
+            this.undoAllHintShown = this.game.boardHandler.showUndoAllHint();
     }
+
+    //[BGA] the hint may show again this turn (Game.debug_resetUndoHint, console)
+    public resetUndoAllHintTurn(): void { this.undoAllHintShown = false; }
 
     //[BGA] called by BoardHandler: the undo button held (UndoHoldHandler), every drafted tower taken back at once, as if undone
     //one by one (the history, badges, gold ring, confirm ring and "Confirm anyway?" go, the board's centre is freed). Client only
