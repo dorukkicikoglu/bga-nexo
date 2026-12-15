@@ -571,6 +571,13 @@ export class Game {
             this.players[player_id].setReserveGainPreview(gains?.[player_id] ?? 0);
     }
 
+    //[BGA] the discs the player's draft would take from each player's reserve (PlaceTowers.update), shown on their count under
+    //the stacks as "25-4 Discs", or null to hide them all. Only the drafting player ever has a cost
+    public setReserveCostPreviews(costs: Record<number, number> | null): void {
+        for(const player_id in this.players)
+            this.players[player_id].setReserveCostPreview(costs?.[player_id] ?? 0);
+    }
+
     //end utility
 
     ///////////////////////////////////////////////////

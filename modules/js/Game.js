@@ -1753,6 +1753,7 @@ class PlaceTowers {
         this.game.boardHandler.setDraft(null);
         this.game.setScorePreviews(null);
         this.game.setReserveGainPreviews(null);
+        this.game.setReserveCostPreviews(null);
     }
     canDraft() { return this.drafting && !this.confirming && !this.game.isInterfaceLocked(); }
     getDiscsUsed() { return this.pending.reduce((sum, tower) => sum + tower.height, 0); }
@@ -1964,6 +1965,9 @@ class PlaceTowers {
         //while confirming: towersPlaced hands it over to the real count as it adds the discs (PlayerHandler.addDiscs, setReserve),
         //so the count never shows its old value in between; a refused turn keeps it, onLeavingState clears whatever is left
         this.game.setReserveGainPreviews(this.pending.length > 0 ? this.getReserveGains() : null);
+        //[BGA] and the discs it would take from my reserve ("25-4 Discs"), kept while confirming the same way: the label holds it
+        //through the turn's flights and setReserve() switches it to the new count once they have all ended
+        this.game.setReserveCostPreviews(this.pending.length > 0 ? this.getReserveCosts() : null);
         this.updateTitle();
     }
     //[BGA] the discs each player would get back if the draft were confirmed now, the server's rule (NEXOTableManager::applyTurn):
@@ -1974,6 +1978,11 @@ class PlaceTowers {
             if (tower.kind === 'replace' && tower.replaced)
                 gains[tower.replaced.player_id] = (gains[tower.replaced.player_id] ?? 0) + tower.replaced.height;
         return gains;
+    }
+    //[BGA] the discs my reserve would lose if the draft were confirmed now, the server's rule (NEXOTableManager::applyTurn): the
+    //height of every drafted tower, new or replacing, all taken from the drafting player's reserve
+    getReserveCosts() {
+        return { [this.game.getMyPlayerID()]: this.getDiscsUsed() };
     }
     //[BGA] each player's score if the draft were confirmed now: the board with the draft applied (a new tower added, a replaced
     //tower now mine at its new height), scored by BoardRules.getLargestGroupSize, the server's rule (NEXOTableManager)
@@ -2050,6 +2059,8 @@ class PlayerHandler {
         this.passed = passed;
         this.passBanner = null; //[BGA] the pass banner on its way (animatePass), so there is never a second one
         this.reserveGainPreview = 0; //[BGA] discs the active player's draft would give back to this player ("3+2 Discs"), 0 for none
+        this.reserveCostPreview = 0; //[BGA] discs this player's own draft would take from their reserve ("25-4 Discs"), 0 for none
+        this.reserveCostHeld = 0; //[BGA] discs taken by a confirmed turn while its cost preview shows: the label adds them back until setReserve()
         this.reserveStacks = []; //stack 0 first: next to the avatar on either side (Game.scss mirrors the right side)
         this.createTopBarSide(side);
         this.createScore(side, score);
@@ -2130,6 +2141,8 @@ class PlayerHandler {
     setReserve(reserve) {
         this.reserve = Math.max(0, reserve);
         this.reserveGainPreview = 0; //[BGA] the server's count includes any discs given back: the draft's preview ends in this same update
+        this.reserveCostPreview = 0; //[BGA] and the discs used: "25-4 Discs" goes straight to "21 Discs" here, once every flight has ended
+        this.reserveCostHeld = 0;
         if (!this.reserveStacks.every((stack, stackIndex) => PlayerHandler.getStackDiscs(stack).length === this.getStackHeight(stackIndex)))
             this.reserveStacks.forEach((stack, stackIndex) => {
                 PlayerHandler.getStackDiscs(stack).forEach(disc => disc.remove());
@@ -2151,6 +2164,10 @@ class PlayerHandler {
             takenRects.push(Game.getScreenRect(disc));
             disc.remove();
         }
+        //[BGA] while the draft's cost preview shows ("25-4 Discs"), the label keeps its count until setReserve() (after every
+        //flight of the turn) switches it to the new count in one update; the stacks and the tooltip take the real count now
+        if (this.reserveCostPreview > 0)
+            this.reserveCostHeld += Math.min(count, this.reserve);
         this.reserve = Math.max(0, this.reserve - count);
         this.updateReserveCount();
         return takenRects;
@@ -2178,21 +2195,25 @@ class PlayerHandler {
     }
     //the reserve's count, wherever it shows: the tooltip and the label under the stacks. Both read this.reserve, set
     //by setReserve(), takeDiscs() and addDiscs(), so they change together with the stacks. [BGA] The label also shows the
-    //draft's gain preview (setReserveGainPreview), "3+2 Discs", the "+2" in its own span; the tooltip keeps the real count
+    //draft's gain preview (setReserveGainPreview), "3+2 Discs", or its cost preview (setReserveCostPreview), "25-4 Discs", the
+    //"+2" / "-4" in its own span; the tooltip keeps the real count. A player never has both (only an enemy tower can be replaced)
     updateReserveCount() {
         this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
         const gain = this.reserveGainPreview;
-        if (gain > 0) {
-            //always the plural with a gain ("0+1 Discs"); the translation is split around ${n}, so the gain is a DOM node, never HTML
+        const cost = this.reserveCostPreview;
+        const shownReserve = this.reserve + this.reserveCostHeld; //the count before the confirmed turn's discs left, until setReserve()
+        const change = (gain > 0) ? '+' + gain : (cost > 0) ? '-' + cost : null;
+        if (change !== null) {
+            //always the plural with a change ("0+1 Discs"); the translation is split around ${n}, so the change is a DOM node, never HTML
             const [before, after] = _('${n} Discs').split('${n}');
-            const gainElement = document.createElement('span');
-            gainElement.className = 'reserve-count-gain';
-            gainElement.textContent = '+' + gain;
-            this.reserveCountTextElement.replaceChildren(before ?? '', this.reserve.toString(), gainElement, after ?? '');
+            const changeElement = document.createElement('span');
+            changeElement.className = 'reserve-count-gain'; //the same span for "+N" and "-N" (Game.scss)
+            changeElement.textContent = change;
+            this.reserveCountTextElement.replaceChildren(before ?? '', shownReserve.toString(), changeElement, after ?? '');
         }
         else
-            this.reserveCountTextElement.textContent = (this.reserve === 1) ? _('1 Disc') : _('${n} Discs').replace('${n}', this.reserve.toString());
-        this.reserveCountTextElement.classList.toggle('empty-reserve-count', this.reserve === 0 && gain === 0); //[BGA] no "0 Discs": hidden in place (Game.scss)
+            this.reserveCountTextElement.textContent = (shownReserve === 1) ? _('1 Disc') : _('${n} Discs').replace('${n}', shownReserve.toString());
+        this.reserveCountTextElement.classList.toggle('empty-reserve-count', shownReserve === 0 && change === null); //[BGA] no "0 Discs": hidden in place (Game.scss)
         this.updateFilledStacks();
     }
     //[BGA] the discs the active player's draft would give back to this player if confirmed now (Game.setReserveGainPreviews):
@@ -2203,6 +2224,19 @@ class PlayerHandler {
         if (gain === this.reserveGainPreview)
             return;
         this.reserveGainPreview = gain;
+        this.updateReserveCount();
+    }
+    //[BGA] the discs this player's own draft would take from their reserve if confirmed now (Game.setReserveCostPreviews):
+    //shown after the count as "-N" while above 0, gone at 0. Display only: this.reserve is untouched. Once the turn is confirmed,
+    //the label keeps "25-4 Discs" while its discs fly (takeDiscs) and setReserve() switches it to "21 Discs" after the last one.
+    //Hidden at 0, it drops any count held from a turn's flights too, so the label never shows a stale count without its "-N"
+    setReserveCostPreview(cost) {
+        cost = Math.max(0, cost);
+        if (cost === this.reserveCostPreview && (cost > 0 || this.reserveCostHeld === 0))
+            return;
+        this.reserveCostPreview = cost;
+        if (cost === 0)
+            this.reserveCostHeld = 0;
         this.updateReserveCount();
     }
     //[BGA] how many stacks show at least one disc, as --filled-stacks on the side: the count label's line spans them (Game.scss).
@@ -4137,6 +4171,12 @@ class Game {
     setReserveGainPreviews(gains) {
         for (const player_id in this.players)
             this.players[player_id].setReserveGainPreview(gains?.[player_id] ?? 0);
+    }
+    //[BGA] the discs the player's draft would take from each player's reserve (PlaceTowers.update), shown on their count under
+    //the stacks as "25-4 Discs", or null to hide them all. Only the drafting player ever has a cost
+    setReserveCostPreviews(costs) {
+        for (const player_id in this.players)
+            this.players[player_id].setReserveCostPreview(costs?.[player_id] ?? 0);
     }
     //end utility
     ///////////////////////////////////////////////////

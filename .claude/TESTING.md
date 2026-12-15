@@ -992,6 +992,22 @@ Deploy `modules/js/Game.js` and `nexo.css`. No server change. Play a few turns s
 - [ ] Narrow window and phone: "21+4 Discs" stays clear of the scores and the other player's label.
 - [ ] Your own count never shows a "+N"; the reserve tooltips always give the real count.
 
+## After M1: discs used preview
+
+Deploy `modules/js/Game.js` and `nexo.css`. No server change.
+
+- [ ] On your turn, draft one tower of 1 disc: your own count reads "25-1 Discs" (or your reserve minus 1), the "-1" smaller and faded in your color, exactly like the opponent's "+N". Click it up to 3 discs: "-3". Click past its highest (taken back): the "-N" goes.
+- [ ] Several towers (e.g. 2 + 1 + 2): "-5". Undo one: the number drops by its height. Hold undo (undo all): the "-N" goes.
+- [ ] A replacement of an enemy 2-tower with 3 discs: your count "-3" (your tower's height), the opponent's "+2", both at once.
+- [ ] Your reserve stacks never change while drafting; your reserve tooltip always gives the real count.
+- [ ] Open "Confirm anyway?", then Cancel: the "-N" stays. Confirm a turn of two or more towers: the label stays "25-4 Discs" while the discs leave your stacks spot by spot (the stacks empty as they go), then goes straight to "21 Discs" once the last disc has landed, never "23-2 Discs" or "23 Discs" in between.
+- [ ] Animations off (BGA's animation setting, or the tab hidden while you confirm): straight to the new count too.
+- [ ] A refused turn (hard to force; skip if you can't): the "-N" never goes and the draft is editable again.
+- [ ] Hover or tap the scoreboard or a side (the saved board view): the "-N" hides, no gap before "Discs", and comes back when it ends.
+- [ ] With 5 discs left (`debug_setReserves(5, 25)`): "5-5 Discs" when all are drafted; confirm: the label goes from "5-5 Discs" to nothing (the empty count hides in place).
+- [ ] The opponent and a spectator never see your "-N"; their own count never shows one either.
+- [ ] Narrow window and phone: "25-5 Discs" stays clear of the scores.
+
 ## After M1: hold to undo all, easier to find
 
 Deploy `modules/js/Game.js` and `nexo.css`. No server change. **Run the hint checks first**: one hold that undoes everything marks the hold as learned on that browser, and the hint never shows again (by design). Before the hint checks, and again after any full hold, reset it in the console: `window[0].gameui.debug_resetUndoHint()` (the game runs in an iframe: `localStorage.removeItem()` typed in the console's top frame doesn't reach its flags, nor their copy in memory).

@@ -475,7 +475,8 @@ $reserve-count-line-duration: 0.2s; //the line growing or shrinking as stacks fi
 //375px phone, 7.6px on a 320px one, 10.4px on a 430px one; 0.24 until 2026-11-30); it never grows, and shows only with room for it,
 //the text and the long line's minimum (decided by the label's flex wrap from this same width, no script)
 $reserve-count-short-line-stack-ratio: 0.48;
-//[BGA] the draft's preview of discs given back, the "+2" of "3+2 Discs" (PlayerHandler.updateReserveCount): the label's own color,
+//[BGA] the draft's preview of discs given back, the "+2" of "3+2 Discs", and of discs used, the "-4" of "25-4 Discs" (one span,
+//.reserve-count-gain, for both: PlayerHandler.updateReserveCount): the label's own color,
 //smaller and faded like the scoreboard's "would be" scores (larger than their $top-bar-score-preview-scale: inline in a small line)
 $reserve-count-gain-scale: 0.8; //of the count's font size
 $reserve-count-gain-opacity: 0.55;

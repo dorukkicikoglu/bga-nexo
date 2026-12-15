@@ -24,6 +24,8 @@ export class PlayerHandler{
     private passBanner: Promise<void> | null = null; //[BGA] the pass banner on its way (animatePass), so there is never a second one
     private reserveCountTextElement: HTMLSpanElement; //[BGA] the "25 Discs" label under the stacks (Game.scss)
     private reserveGainPreview: number = 0; //[BGA] discs the active player's draft would give back to this player ("3+2 Discs"), 0 for none
+    private reserveCostPreview: number = 0; //[BGA] discs this player's own draft would take from their reserve ("25-4 Discs"), 0 for none
+    private reserveCostHeld: number = 0; //[BGA] discs taken by a confirmed turn while its cost preview shows: the label adds them back until setReserve()
     private scoreValueElement: HTMLSpanElement; //[BGA] this player's number in the scoreboard at the board's top centre
     private scorePreviewElement: HTMLSpanElement; //[BGA] its "would be" score while the active player drafts, on its outer side
     private score: number;
@@ -116,6 +118,8 @@ export class PlayerHandler{
     public setReserve(reserve: number): void {
         this.reserve = Math.max(0, reserve);
         this.reserveGainPreview = 0; //[BGA] the server's count includes any discs given back: the draft's preview ends in this same update
+        this.reserveCostPreview = 0; //[BGA] and the discs used: "25-4 Discs" goes straight to "21 Discs" here, once every flight has ended
+        this.reserveCostHeld = 0;
         if(!this.reserveStacks.every((stack, stackIndex) => PlayerHandler.getStackDiscs(stack).length === this.getStackHeight(stackIndex)))
             this.reserveStacks.forEach((stack, stackIndex) => {
                 PlayerHandler.getStackDiscs(stack).forEach(disc => disc.remove());
@@ -138,6 +142,10 @@ export class PlayerHandler{
             takenRects.push(Game.getScreenRect(disc));
             disc.remove();
         }
+        //[BGA] while the draft's cost preview shows ("25-4 Discs"), the label keeps its count until setReserve() (after every
+        //flight of the turn) switches it to the new count in one update; the stacks and the tooltip take the real count now
+        if(this.reserveCostPreview > 0)
+            this.reserveCostHeld += Math.min(count, this.reserve);
         this.reserve = Math.max(0, this.reserve - count);
         this.updateReserveCount();
         return takenRects;
@@ -167,20 +175,24 @@ export class PlayerHandler{
 
     //the reserve's count, wherever it shows: the tooltip and the label under the stacks. Both read this.reserve, set
     //by setReserve(), takeDiscs() and addDiscs(), so they change together with the stacks. [BGA] The label also shows the
-    //draft's gain preview (setReserveGainPreview), "3+2 Discs", the "+2" in its own span; the tooltip keeps the real count
+    //draft's gain preview (setReserveGainPreview), "3+2 Discs", or its cost preview (setReserveCostPreview), "25-4 Discs", the
+    //"+2" / "-4" in its own span; the tooltip keeps the real count. A player never has both (only an enemy tower can be replaced)
     private updateReserveCount(): void {
         this.game.tooltipHandler?.updateReserveTooltip(this.playerID, this.reserve);
         const gain = this.reserveGainPreview;
-        if(gain > 0){
-            //always the plural with a gain ("0+1 Discs"); the translation is split around ${n}, so the gain is a DOM node, never HTML
+        const cost = this.reserveCostPreview;
+        const shownReserve = this.reserve + this.reserveCostHeld; //the count before the confirmed turn's discs left, until setReserve()
+        const change = (gain > 0) ? '+' + gain : (cost > 0) ? '-' + cost : null;
+        if(change !== null){
+            //always the plural with a change ("0+1 Discs"); the translation is split around ${n}, so the change is a DOM node, never HTML
             const [before, after] = _('${n} Discs').split('${n}');
-            const gainElement = document.createElement('span');
-            gainElement.className = 'reserve-count-gain';
-            gainElement.textContent = '+' + gain;
-            this.reserveCountTextElement.replaceChildren(before ?? '', this.reserve.toString(), gainElement, after ?? '');
+            const changeElement = document.createElement('span');
+            changeElement.className = 'reserve-count-gain'; //the same span for "+N" and "-N" (Game.scss)
+            changeElement.textContent = change;
+            this.reserveCountTextElement.replaceChildren(before ?? '', shownReserve.toString(), changeElement, after ?? '');
         } else
-            this.reserveCountTextElement.textContent = (this.reserve === 1) ? _('1 Disc') : _('${n} Discs').replace('${n}', this.reserve.toString());
-        this.reserveCountTextElement.classList.toggle('empty-reserve-count', this.reserve === 0 && gain === 0); //[BGA] no "0 Discs": hidden in place (Game.scss)
+            this.reserveCountTextElement.textContent = (shownReserve === 1) ? _('1 Disc') : _('${n} Discs').replace('${n}', shownReserve.toString());
+        this.reserveCountTextElement.classList.toggle('empty-reserve-count', shownReserve === 0 && change === null); //[BGA] no "0 Discs": hidden in place (Game.scss)
         this.updateFilledStacks();
     }
 
@@ -192,6 +204,20 @@ export class PlayerHandler{
         if(gain === this.reserveGainPreview)
             return;
         this.reserveGainPreview = gain;
+        this.updateReserveCount();
+    }
+
+    //[BGA] the discs this player's own draft would take from their reserve if confirmed now (Game.setReserveCostPreviews):
+    //shown after the count as "-N" while above 0, gone at 0. Display only: this.reserve is untouched. Once the turn is confirmed,
+    //the label keeps "25-4 Discs" while its discs fly (takeDiscs) and setReserve() switches it to "21 Discs" after the last one.
+    //Hidden at 0, it drops any count held from a turn's flights too, so the label never shows a stale count without its "-N"
+    public setReserveCostPreview(cost: number): void {
+        cost = Math.max(0, cost);
+        if(cost === this.reserveCostPreview && (cost > 0 || this.reserveCostHeld === 0))
+            return;
+        this.reserveCostPreview = cost;
+        if(cost === 0)
+            this.reserveCostHeld = 0;
         this.updateReserveCount();
     }
 
